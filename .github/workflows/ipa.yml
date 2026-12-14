@@ -68,6 +68,7 @@ jobs:
               --title "Unsigned IPA build" \
               --notes "Build $GITHUB_RUN_NUMBER — unsigned IPA. Install with a paid Apple Developer account (Xcode/Sideloadly/AltStore). PacketTunnel needs a paid account."
           fi
+          echo "release ready"
       - name: Failure diagnostics
         if: failure()
         env:

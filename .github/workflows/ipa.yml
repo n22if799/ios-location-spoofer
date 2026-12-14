@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -11,32 +12,26 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - name: Install gomobile
-        run: |
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          go install golang.org/x/mobile/cmd/gobind@latest
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          cache-dependency-path: GoSpoofer/go.sum
       - name: Build GoSpoofer
         working-directory: GoSpoofer
-        run: |
-          gomobile init || true
-          bash make.sh
+        run: bash make.sh
       - name: Generate Xcode project
         run: |
           brew install xcodegen
           xcodegen generate
       - name: Build app (no signing)
         run: |
-          SCHEME=$(xcodebuild -list -json -project location-spoofer.xcodeproj \
-            | python3 -c 'import json,sys;s=json.load(sys.stdin)["project"].get("schemes",[]);print(s[0] if s else "")')
-          if [ -n "$SCHEME" ]; then SEL=(-scheme "$SCHEME"); else SEL=(-alltargets); fi
-          xcodebuild -project location-spoofer.xcodeproj "${SEL[@]}" \
+          set -o pipefail
+          xcodebuild -project location-spoofer.xcodeproj \
+            -scheme location-spoofer \
             -configuration Release -sdk iphoneos -derivedDataPath build \
             SYMROOT="$PWD/build/Products" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
       - name: Package IPA
         run: |
-          APP=$(find build -path "*Release-iphoneos/*.app" -maxdepth 6 -type d | grep -v appex | head -1)
+          APP=$(find build -path "*Release-iphoneos/*.app" -type d | grep -v appex | head -1)
           test -n "$APP" || { echo "no .app found"; exit 1; }
           mkdir Payload && cp -R "$APP" Payload/
           zip -qry location-spoofer-unsigned.ipa Payload
@@ -44,3 +39,12 @@ jobs:
         with:
           name: location-spoofer-ipa
           path: location-spoofer-unsigned.ipa
+      - name: Failure diagnostics
+        if: failure()
+        run: |
+          {
+            echo "## Build failed — last 250 log lines"
+            echo '```'
+            tail -n 250 build.log 2>/dev/null || echo "build.log not produced"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

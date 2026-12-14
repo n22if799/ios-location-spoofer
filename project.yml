@@ -32,7 +32,7 @@ targets:
       - path: Resources
         excludes:
           - "**/.DS_Store"
-      - path: Resources/Assets.xcassets
+          - "Info.plist"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.duti.location-spoofer

@@ -21,6 +21,10 @@ jobs:
         run: |
           gomobile init || true
           bash make.sh
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
       - name: Build app (no signing)
         run: |
           SCHEME=$(xcodebuild -list -json -project location-spoofer.xcodeproj \

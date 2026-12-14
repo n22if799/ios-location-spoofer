@@ -20,7 +20,11 @@ jobs:
         run: bash make.sh
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
+          cd /tmp
+          curl -sSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -qo xcodegen.zip
+          sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+          sudo mv xcodegen/share/man/man1/xcodegen.1 /usr/local/share/man/man1/ 2>/dev/null || true
           xcodegen generate
       - name: Build app (no signing)
         run: |

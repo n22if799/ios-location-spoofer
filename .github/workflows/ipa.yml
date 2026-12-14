@@ -6,7 +6,10 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: write
     steps:
@@ -43,7 +46,7 @@ jobs:
           zip -qry location-spoofer-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: location-spoofer-ipa
+          name: location-spoofer-ipa-${{ matrix.runner }}
           path: location-spoofer-unsigned.ipa
       - name: Upload IPA to GitHub release
         env:

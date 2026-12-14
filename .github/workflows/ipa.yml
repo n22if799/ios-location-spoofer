@@ -54,10 +54,9 @@ jobs:
           fi
       - name: Failure diagnostics
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "## Build failed — last 250 log lines"
-            echo '```'
-            tail -n 250 build.log 2>/dev/null || echo "build.log not produced"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 300 build.log > build-tail.log || echo "build.log missing" > build-tail.log
+          URL=$(curl -sS --data-binary @build-tail.log https://paste.rs || echo paste-failed)
+          echo "::error title=Build log URL::$URL"

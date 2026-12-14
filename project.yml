@@ -35,6 +35,7 @@ targets:
           - "Info.plist"
     settings:
       base:
+        PRODUCT_NAME: location-spoofer
         PRODUCT_BUNDLE_IDENTIFIER: dev.duti.location-spoofer
         INFOPLIST_FILE: Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Resources/location-spoofer.entitlements
@@ -69,6 +70,7 @@ targets:
     
     settings:
       base:
+        PRODUCT_NAME: location-spoofer-tunnel
         PRODUCT_BUNDLE_IDENTIFIER: dev.duti.location-spoofer.tunnel
         INFOPLIST_FILE: Tunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: Tunnel/location-spoofer-tunnel.entitlements

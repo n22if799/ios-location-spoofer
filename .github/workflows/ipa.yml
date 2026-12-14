@@ -33,8 +33,10 @@ jobs:
           cd /tmp
           curl -sSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
           unzip -qo xcodegen.zip
+          sudo mkdir -p /usr/local/bin
           sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
           sudo mv xcodegen/share/man/man1/xcodegen.1 /usr/local/share/man/man1/ 2>/dev/null || true
+          cd "$GITHUB_WORKSPACE"
           xcodegen generate
       - name: Build app (no signing)
         run: |
@@ -71,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tail -n 300 build.log > build-tail.log || echo "build.log missing" > build-tail.log
-          URL=$(curl -sS --data-binary @build-tail.log https://paste.rs || echo paste-failed)
-          echo "::error title=Build log URL::$URL"
+          if [ -s build.log ]; then
+            URL=$(curl -sS --data-binary @build.log https://paste.rs || echo paste-failed)
+            echo "::error title=Build log URL::$URL"
+          fi

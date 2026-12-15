@@ -484,26 +484,45 @@ func rewriteWifiDevice(wd []byte, lat, lon int64) ([]byte, int) {
 		}
 	}
 	if !locationSeen {
-		var loc []byte
-		loc = protowire.AppendTag(loc, 1, protowire.VarintType)
-		loc = protowire.AppendVarint(loc, uint64(lat))
-		loc = protowire.AppendTag(loc, 2, protowire.VarintType)
-		loc = protowire.AppendVarint(loc, uint64(lon))
+		// 请求侧 WifiDevice 只带 Bssid 不带 Location,这里注入完整 Location
+		// (lat/lon + 精度/海拔/运动状态 meta,与真实 Apple 响应字段一致)。
+		loc, sub := rewriteLocation(nil, lat, lon)
 		out = protowire.AppendTag(out, 2, protowire.BytesType)
 		out = protowire.AppendBytes(out, loc)
-		modified += 2
+		modified += sub
 	}
 	return out, modified
 }
 
-// rewriteLocation 在 Location wire bytes 上替换 Latitude(tag=1 varint)和 Longitude(tag=2 varint)。
-// 缺失字段会被注入。其他字段(HorizontalAccuracy/Altitude/未知 tag 等)wire 字节级原样保留。
+// locationMeta 补齐真实 Apple 响应里 WifiDevice.Location 自带的辅助字段。
+// 参考 acheong08 的 spoofed 服务端实现(抓包还原的真实响应):
+// lat/lon 之外还带 HorizontalAccuracy(3)/UnknownValue4(4)/Altitude(5)/
+// VerticalAccuracy(6)/MotionActivityType(11)/MotionActivityConfidence(12)。
+// 少了这些字段,locationd 侧拿不到每个 AP 的位置精度,App 拿到的
+// CLLocation.horizontalAccuracy 不真实(0/无效),做精度或围栏校验的 App
+// 会直接判"定位无效"。
+var locationMeta = []struct {
+	num protowire.Number
+	val uint64
+}{
+	{3, 39},   // horizontal_accuracy
+	{4, 3},    // unknown_value4
+	{5, 530},  // altitude
+	{6, 1000}, // vertical_accuracy
+	{11, 63},  // motion_activity_type
+	{12, 467}, // motion_activity_confidence
+}
+
+// rewriteLocation 在 Location wire bytes 上替换 Latitude(tag=1 varint)和 Longitude(tag=2 varint),
+// 并对缺失的 meta 字段(精度/海拔/运动状态)按 locationMeta 补齐。
+// 其他字段(未知 tag 等)wire 字节级原样保留。
 // int64 转 varint 用 uint64 重解释(protobuf int64 varint 编码规则)。
 func rewriteLocation(loc []byte, lat, lon int64) ([]byte, int) {
-	out := make([]byte, 0, len(loc)+20)
+	out := make([]byte, 0, len(loc)+48)
 	modified := 0
 	latSeen := false
 	lonSeen := false
+	seen := make(map[protowire.Number]bool, len(locationMeta))
 	b := loc
 	for len(b) > 0 {
 		num, typ, tagLen := protowire.ConsumeTag(b)
@@ -535,6 +554,7 @@ func rewriteLocation(loc []byte, lat, lon int64) ([]byte, int) {
 			if n < 0 {
 				return loc, modified
 			}
+			seen[num] = true
 			out = append(out, b[:tagLen+n]...)
 			b = b[tagLen+n:]
 		}
@@ -549,6 +569,13 @@ func rewriteLocation(loc []byte, lat, lon int64) ([]byte, int) {
 		out = protowire.AppendVarint(out, uint64(lon))
 		modified++
 	}
+	for _, m := range locationMeta {
+		if seen[m.num] {
+			continue
+		}
+		out = protowire.AppendTag(out, m.num, protowire.VarintType)
+		out = protowire.AppendVarint(out, m.val)
+		modified++
+	}
 	return out, modified
 }
-

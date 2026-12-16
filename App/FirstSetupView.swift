@@ -176,10 +176,10 @@ struct FirstSetupView: View {
             }
         case .cert:
             VStack(spacing: 12) {
-                Text("Tap the button below and Safari will prompt you to install the certificate.")
+                Text("Make sure the VPN is connected (this screen connects it automatically), then tap the button. Safari will download the certificate directly from the app's local server.")
                     .font(.body)
                     .multilineTextAlignment(.center)
-                Text("Follow the system prompts to download the certificate.")
+                Text("Follow the system prompts to install the certificate.")
                     .font(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -342,6 +342,49 @@ struct FirstSetupView: View {
     private func triggerCertInstall() {
         isProcessing = true
 
+        // 证书由隧道进程里的 Go 代理直接提供(127.0.0.1:8888),必须先连上 VPN。
+        if let manager = ContentView.vpnManager, manager.connection.status == .connected {
+            openCertificatePage()
+            return
+        }
+
+        // 没连上就先连:已有配置直接启动,否则现场安装。
+        if let manager = ContentView.vpnManager {
+            startTunnelThenOpenCertificate(manager: manager)
+        } else {
+            ContentView.installAndStartVPN { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let manager):
+                        startTunnelThenOpenCertificate(manager: manager)
+                    case .failure(let error):
+                        isProcessing = false
+                        errorMessage = "VPN connection failed: \(error.localizedDescription). Connect the VPN first, then download the certificate."
+                    }
+                }
+            }
+        }
+    }
+
+    /// 启动隧道,连上后打开证书页;超时给出明确指引。
+    private func startTunnelThenOpenCertificate(manager: NETunnelProviderManager) {
+        do {
+            try manager.connection.startVPNTunnel()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if manager.connection.status == .connected {
+                    openCertificatePage()
+                } else {
+                    isProcessing = false
+                    errorMessage = "VPN connection timed out. The certificate is served over the VPN, so it must be connected first. Try again."
+                }
+            }
+        } catch {
+            isProcessing = false
+            errorMessage = "Failed to start VPN: \(error.localizedDescription)"
+        }
+    }
+
+    private func openCertificatePage() {
         CertificateInstaller.installCertificate { success, errMsg in
             DispatchQueue.main.async {
                 isProcessing = false

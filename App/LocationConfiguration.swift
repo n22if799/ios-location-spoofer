@@ -13,6 +13,15 @@ struct Coordinates {
     let longitude: Double
 }
 
+/// 本地代理的作用范围。
+/// - appleOnly: 只让 Apple 定位域名走本地代理,其他 App(包括 آمـر)的流量走物理网络,
+///   系统里不会出现"代理已开启";同时不设隧道路由和隧道 DNS。
+/// - all: 旧行为,全设备 HTTP(S) 走本地代理;只有这个模式能配合"沙特上游代理"改掉服务端看到的出口 IP。
+enum ProxyScope: String {
+    case appleOnly = "apple_only"
+    case all = "all"
+}
+
 class LocationConfiguration: ObservableObject {
     static let shared = LocationConfiguration()
     
@@ -22,6 +31,8 @@ class LocationConfiguration: ObservableObject {
     private enum Keys {
         static let latitude = "spoofed_latitude"
         static let longitude = "spoofed_longitude"
+        static let proxyScope = "proxy_scope"
+        static let upstreamProxy = "proxy_upstream"
     }
     
     private init() {
@@ -62,5 +73,26 @@ class LocationConfiguration: ObservableObject {
     
     func synchronize() {
         userDefaults.synchronize()
+    }
+
+    /// 代理作用范围,默认 appleOnly(隐身)。
+    var proxyScope: ProxyScope {
+        get {
+            let raw = userDefaults.string(forKey: Keys.proxyScope) ?? ""
+            return ProxyScope(rawValue: raw) ?? .appleOnly
+        }
+        set {
+            userDefaults.set(newValue.rawValue, forKey: Keys.proxyScope)
+            userDefaults.synchronize()
+        }
+    }
+
+    /// 上游 HTTP 代理(沙特),格式 host:port 或 http://user:pass@host:port;空字符串 = 直连。
+    var upstreamProxy: String {
+        get { userDefaults.string(forKey: Keys.upstreamProxy) ?? "" }
+        set {
+            userDefaults.set(newValue.trimmingCharacters(in: .whitespaces), forKey: Keys.upstreamProxy)
+            userDefaults.synchronize()
+        }
     }
 }

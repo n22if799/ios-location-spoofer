@@ -5,6 +5,7 @@
 //  Swift wrapper for Go location spoofing library
 //
 
+import Darwin
 import Foundation
 import os.log
 
@@ -83,6 +84,37 @@ class GoLocationSpoofer {
         return nil
     }
 
+    /// 设置上游 HTTP 代理(沙特境内),让服务端看到的来源 IP 变成沙特;传 nil/空 表示直连。
+    /// 用 goproxy 自带的 dialerFromEnv(读 HTTPS_PROXY)和 http.ProxyFromEnvironment(读 HTTP(S)_PROXY),
+    /// 走进程环境变量,不改 Go 代码。必须在 startProxy 之前调用。
+    @discardableResult
+    func setUpstreamProxy(_ address: String?) -> Bool {
+        let trimmed = (address ?? "").trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            unsetenv("HTTP_PROXY")
+            unsetenv("http_proxy")
+            unsetenv("HTTPS_PROXY")
+            unsetenv("https_proxy")
+            os_log("Upstream proxy cleared (direct)", log: OSLog.default, type: .info)
+            return true
+        }
+        var value = trimmed
+        let lower = value.lowercased()
+        if !lower.hasPrefix("http://") && !lower.hasPrefix("https://") {
+            value = "http://" + value
+        }
+        guard URL(string: value)?.host != nil else {
+            os_log("Upstream proxy rejected (invalid format)", log: OSLog.default, type: .error)
+            return false
+        }
+        setenv("HTTP_PROXY", value, 1)
+        setenv("http_proxy", value, 1)
+        setenv("HTTPS_PROXY", value, 1)
+        setenv("https_proxy", value, 1)
+        os_log("Upstream proxy set via environment", log: OSLog.default, type: .info)
+        return true
+    }
+
     func startProxy(lat: Double?, lon: Double?) -> Bool {
         let certificates: (cert: String, key: String)
 
@@ -116,7 +148,7 @@ class GoLocationSpoofer {
     }
 
     func stopProxy() -> Bool {
-        guard let handle = self.proxyHandle else {
+        guard let handle = proxyHandle else {
             return true
         }
 

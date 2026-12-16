@@ -12,6 +12,7 @@ enum ExposureCheck {
         reportInterfaces()
         reportDNS()
         DiagLog.add("[Check] cert: iOS 没有公开 API 可枚举用户安装的根证书(SecTrustCopyAnchorCertificates 在 iOS 不可用),CA 名称不会暴露给 App")
+        checkPublicIPLocation()
         DiagLog.add("[Check] ===== end =====")
     }
 
@@ -33,6 +34,12 @@ enum ExposureCheck {
         let httpsHost = (settings["HTTPSProxy"] as? String) ?? "-"
         let httpsPort = (settings["HTTPSPort"] as? Int) ?? 0
         DiagLog.add("[Check] proxy: http=\(httpOn) \(httpHost):\(httpPort) https=\(httpsOn) \(httpsHost):\(httpsPort)")
+        let matchDomains = (settings["MatchDomains"] as? [String]) ?? []
+        if matchDomains.isEmpty {
+            DiagLog.add("[Check] proxy: MatchDomains=none(全局代理 —— 所有 App 都会看到代理已开启)")
+        } else {
+            DiagLog.add("[Check] proxy: MatchDomains=\(matchDomains.joined(separator: ","))(只有这些域名走代理)")
+        }
     }
 
     /// 2) VPN 虚拟网卡。PacketTunnel 开着时一定有 utunN,getifaddrs 一眼可见。
@@ -70,5 +77,54 @@ enum ExposureCheck {
         } else {
             DiagLog.add("[Check] dns: \(servers.joined(separator: "; "))")
         }
+    }
+
+    /// 4) 服务端看到的出口 IP。定位伪装改不了出口 IP;这里查 IP 的国家/城市并与伪装坐标比对,
+    ///    如果 IP 在沙特境外,服务端一比就能看出"定位在沙特、连接来自国外"。
+    private static func checkPublicIPLocation() {
+        guard let url = URL(string: "http://ip-api.com/json/?fields=status,country,countryCode,regionName,city,lat,lon,query") else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            if let error = error {
+                DiagLog.add("[Check] ip: lookup failed (\(error.localizedDescription))")
+                return
+            }
+            guard let data = data,
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  (json["status"] as? String) == "success" else {
+                DiagLog.add("[Check] ip: lookup returned unexpected response")
+                return
+            }
+            let ip = (json["query"] as? String) ?? "?"
+            let code = (json["countryCode"] as? String) ?? "?"
+            let country = (json["country"] as? String) ?? "?"
+            let city = (json["city"] as? String) ?? "?"
+            let ipLat = (json["lat"] as? Double) ?? 0
+            let ipLon = (json["lon"] as? Double) ?? 0
+            DiagLog.add("[Check] ip: \(ip) → \(city), \(country) (\(code))")
+            if code != "SA" {
+                DiagLog.add("[Check] ⚠️ 出口 IP 不在沙特(\(country)) —— 服务端会看出连接来自国外;伪装改不了出口 IP,需要在沙特本地网络下,或在 Proxy Scope 选 All traffic 并配置沙特上游代理")
+            }
+            guard let coords = LocationConfiguration.shared.currentCoordinates else {
+                DiagLog.add("[Check] ip: no spoofed location to compare")
+                return
+            }
+            let km = distanceKm(ipLat, ipLon, coords.latitude, coords.longitude)
+            if km > 50 {
+                DiagLog.add("[Check] ⚠️ IP 位置与伪装坐标相距 \(Int(km)) km —— 服务端对比 IP/定位会看出异常")
+            } else {
+                DiagLog.add("[Check] ip: 与伪装坐标相距 \(Int(km)) km ✓")
+            }
+        }.resume()
+    }
+
+    private static func distanceKm(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let r = 6371.0
+        let dLat = (lat2 - lat1) * .pi / 180
+        let dLon = (lon2 - lon1) * .pi / 180
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(lat1 * .pi / 180) * cos(lat2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
+        return r * 2 * atan2(sqrt(a), sqrt(1 - a))
     }
 }

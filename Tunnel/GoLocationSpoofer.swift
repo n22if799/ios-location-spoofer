@@ -84,35 +84,10 @@ class GoLocationSpoofer {
         return nil
     }
 
-    /// 设置上游 HTTP 代理(沙特境内),让服务端看到的来源 IP 变成沙特;传 nil/空 表示直连。
-    /// 通过本地上游中继(UpstreamRelay,支持 Basic 认证)把 HTTPS_PROXY 指向 127.0.0.1:8890,
-    /// goproxy 的 dialerFromEnv / http.ProxyFromEnvironment 会用它。必须在 startProxy 之前调用。
-    @discardableResult
-    func setUpstreamProxy(_ address: String?) -> Bool {
-        let trimmed = (address ?? "").trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            UpstreamRelay.shared.stop()
-            unsetenv("HTTP_PROXY")
-            unsetenv("http_proxy")
-            unsetenv("HTTPS_PROXY")
-            unsetenv("https_proxy")
-            os_log("Upstream proxy cleared (direct)", log: OSLog.default, type: .info)
-            return true
-        }
-        guard UpstreamRelay.shared.start(upstream: trimmed) else {
-            os_log("Upstream proxy rejected (invalid format)", log: OSLog.default, type: .error)
-            return false
-        }
-        let local = "http://127.0.0.1:\(UpstreamRelay.shared.listenPort)"
-        unsetenv("HTTP_PROXY")
-        unsetenv("http_proxy")
-        setenv("HTTPS_PROXY", local, 1)
-        setenv("https_proxy", local, 1)
-        os_log("Upstream proxy relay set via environment", log: OSLog.default, type: .info)
-        return true
-    }
-
-    func startProxy(lat: Double?, lon: Double?) -> Bool {
+    /// 启动 Go 代理。upstream 为沙特上游 HTTP 代理(host:port 或 http://user:pass@host:port),
+    /// 由 Go 侧 setupUpstream 直接注入 goproxy(带 Basic 认证)——不能用环境变量,
+    /// 因为 Go 的 os.Getenv 在 iOS 上只读进程启动时的环境快照。空字符串 = 直连。
+    func startProxy(lat: Double?, lon: Double?, upstream: String?) -> Bool {
         let certificates: (cert: String, key: String)
 
         if let stored = getStoredCertificates() {
@@ -123,15 +98,20 @@ class GoLocationSpoofer {
             return false
         }
 
+        let trimmedUpstream = (upstream ?? "").trimmingCharacters(in: .whitespaces)
+
         let handle = certificates.cert.withCString { certPtr in
             certificates.key.withCString { keyPtr in
-                golocationspoofer_startproxy(
-                    UnsafeMutablePointer<CChar>(mutating: certPtr),
-                    UnsafeMutablePointer<CChar>(mutating: keyPtr),
-                    lat ?? 0.0,
-                    lon ?? 0.0,
-                    (lat != nil && lon != nil) ? 1 : 0
-                )
+                trimmedUpstream.withCString { upstreamPtr in
+                    golocationspoofer_startproxy(
+                        UnsafeMutablePointer<CChar>(mutating: certPtr),
+                        UnsafeMutablePointer<CChar>(mutating: keyPtr),
+                        lat ?? 0.0,
+                        lon ?? 0.0,
+                        (lat != nil && lon != nil) ? 1 : 0,
+                        UnsafeMutablePointer<CChar>(mutating: upstreamPtr)
+                    )
+                }
             }
         }
 

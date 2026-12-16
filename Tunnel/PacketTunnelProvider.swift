@@ -24,13 +24,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
         goLocationSpoofer = GoLocationSpoofer()
 
-        // 上游 HTTP 代理(沙特)必须在 startProxy 之前设置;为空表示直连。
-        let upstream = configuration.upstreamProxy
-        if !upstream.isEmpty {
-            let applied = goLocationSpoofer?.setUpstreamProxy(upstream) ?? false
-            os_log("Upstream proxy %@", log: OSLog.default, type: .info, applied ? "applied" : "rejected (invalid format)")
-        }
-
         goLocationSpoofer?.hello()
         let version = goLocationSpoofer?.version() ?? "unknown"
         os_log("Go spoofer library version: %@", log: OSLog.default, type: .info, version)
@@ -44,7 +37,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             os_log("No coordinates configured - running in transparent mode", log: OSLog.default, type: .info)
         }
 
-        guard let proxy = goLocationSpoofer, proxy.startProxy(lat: lat, lon: lon) else {
+        // 上游代理(沙特)直接传给 Go,由 goproxy 注入(不能用环境变量,见 GoLocationSpoofer)。
+        let upstream = configuration.upstreamProxy
+
+        guard let proxy = goLocationSpoofer,
+              proxy.startProxy(lat: lat, lon: lon, upstream: upstream) else {
             let error = TunnelError.proxyServerFailed
             os_log("Failed to start Go location spoofing proxy", log: OSLog.default, type: .error)
             completionHandler(error)

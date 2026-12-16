@@ -64,9 +64,10 @@ func TestFullRoundTrip(t *testing.T) {
 		if responseBytes[0] != 0x00 || responseBytes[1] != 0x01 {
 			t.Errorf("First 2 bytes should be 0x0001, got: %x", responseBytes[:2])
 		}
-		payloadLen := int(responseBytes[7])<<8 | int(responseBytes[8])
-		if payloadLen != len(responseBytes)-9 {
-			t.Errorf("Payload length mismatch: embedded=%d, actual=%d", payloadLen, len(responseBytes)-9)
+		// Framing: magic 8B + 2-byte big-endian payload length at bytes 8..9.
+		payloadLen := int(responseBytes[8])<<8 | int(responseBytes[9])
+		if payloadLen != len(responseBytes)-10 {
+			t.Errorf("Payload length mismatch: embedded=%d, actual=%d", payloadLen, len(responseBytes)-10)
 		}
 		return
 	}
@@ -113,12 +114,13 @@ func TestFullRoundTrip(t *testing.T) {
 		t.Errorf("First 2 bytes should be 0x0001, got: %x", responseBytes[:2])
 	}
 
-	payloadLen := int(responseBytes[7])<<8 | int(responseBytes[8])
+	// Framing: magic 8B + 2-byte big-endian payload length at bytes 8..9.
+	payloadLen := int(responseBytes[8])<<8 | int(responseBytes[9])
 	t.Logf("Embedded payload length: %d bytes", payloadLen)
 	t.Logf("Total response length: %d bytes", len(responseBytes))
 
-	if payloadLen != len(responseBytes)-9 {
-		t.Errorf("Payload length mismatch: embedded=%d, actual=%d", payloadLen, len(responseBytes)-9)
+	if payloadLen != len(responseBytes)-10 {
+		t.Errorf("Payload length mismatch: embedded=%d, actual=%d", payloadLen, len(responseBytes)-10)
 	}
 }
 

@@ -113,6 +113,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             proxySettings.matchDomains = [
                 "gs-loc.apple.com",
                 "gs-loc-cn.apple.com",
+                "gsp-ssl.ls.apple.com",
                 "rendoor.cert",
                 "mitm.it",
                 "www.mitm.it",

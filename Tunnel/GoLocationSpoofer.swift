@@ -145,7 +145,7 @@ class GoLocationSpoofer {
     }
 
     func stopProxy() -> Bool {
-        guard let handle = proxyHandle else {
+        guard let handle = self.proxyHandle else {
             return true
         }
 

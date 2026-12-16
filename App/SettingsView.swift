@@ -5,6 +5,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showResetConfirm = false
     @State private var showCopiedToast = false
+    @State private var proxyScope: ProxyScope = LocationConfiguration.shared.proxyScope
+    @State private var upstreamProxy: String = LocationConfiguration.shared.upstreamProxy
     @ObservedObject private var diagLog = DiagLog.shared
 
     var body: some View {
@@ -41,6 +43,31 @@ struct SettingsView: View {
                             Spacer()
                         }
                         .foregroundColor(showCopiedToast ? .green : .blue)
+                    }
+                }
+
+                // 代理范围 / 沙特上游代理
+                Section(header: Text("Proxy Scope"),
+                        footer: Text("Apple location only: only Apple's location lookup uses the local proxy, so other apps (and آمـر) don't see a system proxy; their traffic goes over the physical network. All traffic: legacy full proxy — required for the Saudi upstream proxy to change the IP that servers see. Reconnect the VPN after changing.")) {
+                    Picker("Apply proxy to", selection: $proxyScope) {
+                        Text("Apple location only (stealth)").tag(ProxyScope.appleOnly)
+                        Text("All traffic (legacy)").tag(ProxyScope.all)
+                    }
+                    .onChange(of: proxyScope) { _, newValue in
+                        LocationConfiguration.shared.proxyScope = newValue
+                        DiagLog.add("[Proxy] scope → \(newValue == .appleOnly ? "Apple location only (stealth)" : "All traffic (legacy)") — reconnect VPN to apply")
+                    }
+
+                    TextField("Saudi upstream proxy (host:port, optional)", text: $upstreamProxy)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button(action: { applyUpstreamProxy() }) {
+                        HStack {
+                            Image(systemName: "network")
+                            Text("Save Upstream Proxy")
+                            Spacer()
+                        }
+                        .foregroundColor(.blue)
                     }
                 }
 
@@ -234,6 +261,18 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - 沙特上游代理
+
+    private func applyUpstreamProxy() {
+        LocationConfiguration.shared.upstreamProxy = upstreamProxy
+        let value = upstreamProxy.trimmingCharacters(in: .whitespaces)
+        if value.isEmpty {
+            DiagLog.add("[Proxy] upstream cleared (direct) — reconnect VPN to apply")
+        } else {
+            DiagLog.add("[Proxy] upstream saved → \(value) — reconnect VPN to apply")
+        }
+    }
+
     // MARK: - 重置 App
 
     private func resetApp() {
@@ -245,7 +284,8 @@ struct SettingsView: View {
         let keys = [
             "firstSetupCompleted",
             "certDownloaded", "certInstalled", "certTrusted",
-            "currentLocationName", "savedLocations", "recentLocations"
+            "currentLocationName", "savedLocations", "recentLocations",
+            "proxy_scope", "proxy_upstream"
         ]
         for key in keys {
             UserDefaults.standard.removeObject(forKey: key)

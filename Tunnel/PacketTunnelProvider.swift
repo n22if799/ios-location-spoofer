@@ -24,6 +24,13 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
         goLocationSpoofer = GoLocationSpoofer()
 
+        // 上游 HTTP 代理(沙特)必须在 startProxy 之前设置;为空表示直连。
+        let upstream = configuration.upstreamProxy
+        if !upstream.isEmpty {
+            let applied = goLocationSpoofer?.setUpstreamProxy(upstream) ?? false
+            os_log("Upstream proxy %@", log: OSLog.default, type: .info, applied ? "applied" : "rejected (invalid format)")
+        }
+
         goLocationSpoofer?.hello()
         let version = goLocationSpoofer?.version() ?? "unknown"
         os_log("Go spoofer library version: %@", log: OSLog.default, type: .info, version)
@@ -94,17 +101,30 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             addresses: [settings.tunnelRemoteAddress],
             subnetMasks: ["255.255.255.255"]
         )
-        ipv4Settings.includedRoutes = [NEIPv4Route.default()]
         ipv4Settings.excludedRoutes = [
             NEIPv4Route(destinationAddress: "192.168.0.0", subnetMask: "255.255.0.0"),
             NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
             NEIPv4Route(destinationAddress: "172.16.0.0", subnetMask: "255.240.0.0"),
         ]
+
+        if configuration.proxyScope == .appleOnly {
+            // 隐身模式(默认):只让 Apple 定位域名走本地代理,其他流量(包括 آمـر)走物理网络;
+            // 不设默认路由、不设隧道 DNS,避免其他 App 流量被黑洞,也尽量不让系统显示代理。
+            proxySettings.matchDomains = [
+                "gs-loc.apple.com",
+                "gs-loc-cn.apple.com",
+                "rendoor.cert",
+                "mitm.it",
+                "www.mitm.it",
+            ]
+            ipv4Settings.includedRoutes = []
+        } else {
+            // 旧行为:全设备 HTTP(S) 走本地代理;配合"沙特上游代理"时服务端看到的来源 IP 才是沙特。
+            ipv4Settings.includedRoutes = [NEIPv4Route.default()]
+            settings.dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
+        }
+
         settings.ipv4Settings = ipv4Settings
-
-        let dnsSettings = NEDNSSettings(servers: ["1.1.1.1", "8.8.8.8"])
-        settings.dnsSettings = dnsSettings
-
         settings.mtu = 1500
 
         return settings

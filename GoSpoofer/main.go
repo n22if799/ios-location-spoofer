@@ -310,10 +310,12 @@ func handleLocationRequest(req *http.Request) (*http.Request, *http.Response) {
 
 	// raw wire 递归 splice:只动 Location.Latitude(tag 1 varint)/Longitude(tag 2 varint)的字节,
 	// 其他所有字段(HorizontalAccuracy/Altitude/未知 tag/NumCellResults/DeviceType 等)wire 字节级保留。
+	// 同时重写 CellTowerResponse(tag 22)里每个 CellTower 的 Location —— 4G/5G 下 locationd
+	// 用基站定位,Wi-Fi 改写覆盖不到(cell_tower_request tag 25 是请求侧,不动)。
 	lat := IntFromCoord(spoofLat)
 	lon := IntFromCoord(spoofLon)
-	newPayload, modifiedFields := rewriteAppleWLocCoords(arpc.Payload, lat, lon)
-	logEvent(fmt.Sprintf("raw wire rewrite done in=%d B out=%d B modified %d lat/lon fields (spoof=(%.6f, %.6f))", len(arpc.Payload), len(newPayload), modifiedFields, spoofLat, spoofLon))
+	newPayload, modifiedFields, cellCount := rewriteAppleWLocCoords(arpc.Payload, lat, lon)
+	logEvent(fmt.Sprintf("raw wire rewrite done in=%d B out=%d B modified %d lat/lon fields, %d cell towers (spoof=(%.6f, %.6f))", len(arpc.Payload), len(newPayload), modifiedFields, cellCount, spoofLat, spoofLon))
 
 	// 手工构造 ARPC 响应:magic 8B + 大端 2B 长度 + payload
 	initialBytes, _ := hex.DecodeString("0001000000010000")
@@ -352,7 +354,7 @@ func generateCA() (certPEM, keyPEM []byte, err error) {
 			Province:      []string{""},
 			Locality:      []string{""},
 			StreetAddress: []string{""},
-			PostalCode:    []string{""},
+			PostalCode:     []string{""},
 			CommonName:    "Location Spoofer CA",
 		},
 		NotBefore:             time.Now(),
@@ -415,38 +417,54 @@ func SerializeProto(p proto.Message, initial []byte) ([]byte, error) {
 
 func main() {}
 // rewriteAppleWLocCoords 在 AppleWLoc 原始 wire bytes 上扫描所有 WifiDevices(tag=2 LEN),
-// 对每个 WifiDevice 递归调用 rewriteWifiDevice 把 lat/lon 改成 spoof 坐标。
-// 其他顶层字段(NumCellResults/CellTowerResponse/DeviceType/未知 tag 等)wire 字节级原样保留。
+// 对每个 WifiDevice 递归调用 rewriteWifiDevice 把 lat/lon 改成 spoof 坐标;
+// 同样扫描 CellTowerResponse(tag=22 LEN,重复字段)对每个 CellTower 递归 rewriteCellTower。
+// 其他顶层字段(NumCellResults/DeviceType/CellTowerRequest tag 25/未知 tag 等)wire 字节级原样保留。
 // 解析失败原样返回(透传),由调用方继续走 Apple 真响应路径。
-func rewriteAppleWLocCoords(payload []byte, lat, lon int64) ([]byte, int) {
+// 返回值:(新 payload, wifi 侧修改的 lat/lon 字段数, 处理的基站数)。
+func rewriteAppleWLocCoords(payload []byte, lat, lon int64) ([]byte, int, int) {
 	out := make([]byte, 0, len(payload))
 	modified := 0
+	cellCount := 0
 	b := payload
 	for len(b) > 0 {
 		num, typ, tagLen := protowire.ConsumeTag(b)
 		if tagLen < 0 {
-			return payload, modified
+			return payload, modified, cellCount
 		}
 		if num == 2 && typ == protowire.BytesType {
 			wdBytes, valLen := protowire.ConsumeBytes(b[tagLen:])
 			if valLen < 0 {
-				return payload, modified
+				return payload, modified, cellCount
 			}
 			newWd, sub := rewriteWifiDevice(wdBytes, lat, lon)
 			modified += sub
 			out = protowire.AppendTag(out, 2, protowire.BytesType)
 			out = protowire.AppendBytes(out, newWd)
 			b = b[tagLen+valLen:]
+		} else if num == 22 && typ == protowire.BytesType {
+			// CellTowerResponse(repeated CellTower):重写其中 Location(tag=5),
+			// MCC/MNC/CellId/TacId/Uarfcn/Pid 保留 —— 基站标识不变,只改其记录的位置。
+			ctBytes, valLen := protowire.ConsumeBytes(b[tagLen:])
+			if valLen < 0 {
+				return payload, modified, cellCount
+			}
+			newCt, sub := rewriteCellTower(ctBytes, lat, lon)
+			modified += sub
+			cellCount++
+			out = protowire.AppendTag(out, 22, protowire.BytesType)
+			out = protowire.AppendBytes(out, newCt)
+			b = b[tagLen+valLen:]
 		} else {
 			n := protowire.ConsumeFieldValue(num, typ, b[tagLen:])
 			if n < 0 {
-				return payload, modified
+				return payload, modified, cellCount
 			}
 			out = append(out, b[:tagLen+n]...)
 			b = b[tagLen+n:]
 		}
 	}
-	return out, modified
+	return out, modified, cellCount
 }
 
 // rewriteWifiDevice 在 WifiDevice wire bytes 上找 Location(tag=2 LEN)子消息执行替换。
@@ -488,6 +506,49 @@ func rewriteWifiDevice(wd []byte, lat, lon int64) ([]byte, int) {
 		// (lat/lon + 精度/海拔/运动状态 meta,与真实 Apple 响应字段一致)。
 		loc, sub := rewriteLocation(nil, lat, lon)
 		out = protowire.AppendTag(out, 2, protowire.BytesType)
+		out = protowire.AppendBytes(out, loc)
+		modified += sub
+	}
+	return out, modified
+}
+
+// rewriteCellTower 在 CellTower wire bytes 上找 Location(tag=5 LEN)子消息执行替换。
+// 若 CellTower 不含 Location,则在末尾注入完整新 Location(与 rewriteWifiDevice 的注入语义一致)。
+// MCC/MNC/CellId/TacId/Uarfcn/Pid 等基站标识字段 wire 字节级保留。
+func rewriteCellTower(ct []byte, lat, lon int64) ([]byte, int) {
+	out := make([]byte, 0, len(ct)+24)
+	modified := 0
+	locationSeen := false
+	b := ct
+	for len(b) > 0 {
+		num, typ, tagLen := protowire.ConsumeTag(b)
+		if tagLen < 0 {
+			return ct, modified
+		}
+		if num == 5 && typ == protowire.BytesType {
+			locationSeen = true
+			locBytes, valLen := protowire.ConsumeBytes(b[tagLen:])
+			if valLen < 0 {
+				return ct, modified
+			}
+			newLoc, sub := rewriteLocation(locBytes, lat, lon)
+			modified += sub
+			out = protowire.AppendTag(out, 5, protowire.BytesType)
+			out = protowire.AppendBytes(out, newLoc)
+			b = b[tagLen+valLen:]
+		} else {
+			n := protowire.ConsumeFieldValue(num, typ, b[tagLen:])
+			if n < 0 {
+				return ct, modified
+			}
+			out = append(out, b[:tagLen+n]...)
+			b = b[tagLen+n:]
+		}
+	}
+	if !locationSeen {
+		// 请求侧/无位置的 CellTower 注入完整 Location(lat/lon + 精度/海拔/运动状态 meta)
+		loc, sub := rewriteLocation(nil, lat, lon)
+		out = protowire.AppendTag(out, 5, protowire.BytesType)
 		out = protowire.AppendBytes(out, loc)
 		modified += sub
 	}

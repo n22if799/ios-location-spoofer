@@ -63,6 +63,9 @@ enum ExposureCheck {
         } else {
             DiagLog.add("[Check] proxy: MatchDomains=\(matchDomains.joined(separator: ",")) (only these domains use the proxy)")
         }
+        if LocationConfiguration.shared.proxyScope == .appleOnly {
+            DiagLog.add("[Check] note: Apple-only scope intentionally hides the proxy from other apps — an empty proxy read above can be expected even with the VPN connected")
+        }
     }
 
     /// 2) VPN 虚拟网卡。PacketTunnel 开着时一定有 utunN,getifaddrs 一眼可见。

@@ -49,7 +49,7 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>App 启动时定位你当前所在区域,以便地图初始显示在你周围。不会持续追踪。</string>
+	<string>Used once at launch to center the map around your current area. No continuous tracking.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

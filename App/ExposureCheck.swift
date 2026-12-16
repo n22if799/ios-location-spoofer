@@ -27,7 +27,7 @@ enum ExposureCheck {
         reportProxy(report)
         reportInterfaces(report)
         reportDNS(report)
-        DiagLog.add("[Check] cert: iOS 没有公开 API 可枚举用户安装的根证书(SecTrustCopyAnchorCertificates 在 iOS 不可用),CA 名称不会暴露给 App")
+        DiagLog.add("[Check] cert: iOS has no public API to enumerate user-installed root certificates (SecTrustCopyAnchorCertificates is unavailable on iOS) — the CA name is not exposed to apps")
         reportCompatibility()
         checkPublicIPLocation(report) {
             logEstimate(report)
@@ -59,9 +59,9 @@ enum ExposureCheck {
         report.globalProxy = report.proxyEnabled && matchDomains.isEmpty
         DiagLog.add("[Check] proxy: http=\(httpOn) \(httpHost):\(httpPort) https=\(httpsOn) \(httpsHost):\(httpsPort)")
         if matchDomains.isEmpty {
-            DiagLog.add("[Check] proxy: MatchDomains=none(全局代理 —— 所有 App 都会看到代理已开启)")
+            DiagLog.add("[Check] proxy: MatchDomains=none (global proxy — every app sees a proxy is on)")
         } else {
-            DiagLog.add("[Check] proxy: MatchDomains=\(matchDomains.joined(separator: ","))(只有这些域名走代理)")
+            DiagLog.add("[Check] proxy: MatchDomains=\(matchDomains.joined(separator: ",")) (only these domains use the proxy)")
         }
     }
 
@@ -86,7 +86,7 @@ enum ExposureCheck {
             .filter { $0.hasPrefix("utun") || $0.hasPrefix("ppp") || $0.hasPrefix("ipsec") }
             .sorted()
         report.vpnInterfaces = vpnLike
-        DiagLog.add("[Check] interfaces: vpn-like=\(vpnLike.joined(separator: ",")) (有 utun = VPN 开启)")
+        DiagLog.add("[Check] interfaces: vpn-like=\(vpnLike.joined(separator: ",")) (utun present = VPN is on)")
     }
 
     /// 3) DNS。/etc/resolv.conf 多数 iOS 版本可读。
@@ -137,7 +137,7 @@ enum ExposureCheck {
                 report.ipCity = city
                 DiagLog.add("[Check] ip: \(ip) → \(city), \(country) (\(code))")
                 if code != "SA" {
-                    DiagLog.add("[Check] ⚠️ 出口 IP 不在沙特(\(country)) —— 服务端会看出连接来自国外;伪装改不了出口 IP,需要在沙特本地网络下,或在 Proxy Scope 选 All traffic 并配置沙特上游代理")
+                    DiagLog.add("[Check] ⚠️ exit IP is outside Saudi (\(country)) — servers see the connection coming from abroad. Spoofing cannot change the exit IP: use a Saudi network, or set Proxy Scope to All traffic with a Saudi upstream proxy")
                 }
                 guard let coords = LocationConfiguration.shared.currentCoordinates else {
                     DiagLog.add("[Check] ip: no spoofed location to compare")
@@ -146,9 +146,9 @@ enum ExposureCheck {
                 let km = distanceKm(ipLat, ipLon, coords.latitude, coords.longitude)
                 report.distanceKm = km
                 if km > 50 {
-                    DiagLog.add("[Check] ⚠️ IP 位置与伪装坐标相距 \(Int(km)) km —— 服务端对比 IP/定位会看出异常")
+                    DiagLog.add("[Check] ⚠️ IP location is \(Int(km)) km away from the spoofed coordinates — servers comparing IP vs GPS will flag this")
                 } else {
-                    DiagLog.add("[Check] ip: 与伪装坐标相距 \(Int(km)) km ✓")
+                    DiagLog.add("[Check] ip: \(Int(km)) km from spoofed coordinates ✓")
                 }
             }
         }.resume()

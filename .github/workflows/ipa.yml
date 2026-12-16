@@ -28,6 +28,9 @@ jobs:
       - name: Build GoSpoofer
         working-directory: GoSpoofer
         run: bash make.sh
+      - name: Go tests
+        working-directory: GoSpoofer
+        run: go test ./...
       - name: Generate Xcode project
         run: |
           cd /tmp

@@ -44,6 +44,19 @@ struct SettingsView: View {
                     }
                 }
 
+                // 反检测自检
+                Section(header: Text("Stealth Check"),
+                        footer: Text("Lists what another app can read from this device while the VPN is connected. Results go to the Flow Logs below.")) {
+                    Button(action: { ExposureCheck.run() }) {
+                        HStack {
+                            Image(systemName: "eye")
+                            Text("Run Exposure Check")
+                            Spacer()
+                        }
+                        .foregroundColor(.blue)
+                    }
+                }
+
                 // 流程日志
                 Section(header: HStack {
                     Text("Flow Logs (most recent \(diagLog.entries.count))")

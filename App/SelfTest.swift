@@ -2,7 +2,7 @@ import Foundation
 import NetworkExtension
 
 /// 自检:在设置页点 "Run Self Test",逐项验证运行所需条件并把 PASS/FAIL 写进诊断日志:
-/// 共享配置读写、坐标往返、Info.plist、VPN 配置、隧道 IPC、代理设置。
+/// 共享配置读写、坐标往返、Info.plist、VPN 配置、隧道 IPC、代理设置、位置伪装状态。
 enum SelfTest {
 
     static func run() {

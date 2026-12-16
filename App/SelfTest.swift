@@ -99,8 +99,9 @@ enum SelfTest {
         let scope = config.proxyScope == .appleOnly ? "appleOnly (stealth)" : "all (legacy)"
         DiagLog.add("[SelfTest] proxy scope: \(scope)")
         let upstream = config.upstreamProxy
-        pass("upstream proxy format", upstream.isEmpty || UpstreamRelay.shared.start(upstream: upstream))
-        UpstreamRelay.shared.stop()
+        let relay = UpstreamRelay(listenPort: 8891)
+        pass("upstream proxy format", upstream.isEmpty || relay.start(upstream: upstream))
+        relay.stop()
         DiagLog.add("[SelfTest] upstream proxy: \(upstream.isEmpty ? "direct (device IP)" : upstream)")
         pass("saved upstreams", true, "count=\(config.savedUpstreamProxies.count)")
     }

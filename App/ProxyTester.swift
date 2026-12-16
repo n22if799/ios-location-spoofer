@@ -21,12 +21,14 @@ enum ProxyTester {
             completion(Result(ok: false, countryCode: "", country: "", city: "", ip: "", message: "empty proxy"))
             return
         }
-        guard UpstreamRelay.shared.start(upstream: trimmed) else {
+        // 测试用独立端口 8891 的中继实例:不影响 Tunnel 进程的 8890,也不与其抢端口。
+        let relay = UpstreamRelay(listenPort: 8891)
+        guard relay.start(upstream: trimmed) else {
             completion(Result(ok: false, countryCode: "", country: "", city: "", ip: "", message: "invalid format"))
             return
         }
         guard let url = URL(string: "https://ipapi.co/json/") else {
-            UpstreamRelay.shared.stop()
+            relay.stop()
             completion(Result(ok: false, countryCode: "", country: "", city: "", ip: "", message: "bad url"))
             return
         }
@@ -37,12 +39,12 @@ enum ProxyTester {
         config.connectionProxyDictionary = [
             "HTTPSEnable": 1,
             "HTTPSProxy": "127.0.0.1",
-            "HTTPSPort": Int(UpstreamRelay.shared.listenPort),
+            "HTTPSPort": Int(relay.listenPort),
         ]
         let session = URLSession(configuration: config)
         session.dataTask(with: url) { data, _, error in
             DispatchQueue.main.async {
-                UpstreamRelay.shared.stop()
+                relay.stop()
                 if let error = error {
                     completion(Result(ok: false, countryCode: "", country: "", city: "", ip: "", message: error.localizedDescription))
                     return

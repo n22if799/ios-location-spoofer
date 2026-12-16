@@ -3,21 +3,27 @@ import Network
 import os.log
 
 /// 本地上游中继:goproxy 的 HTTPS_PROXY 拨号器(NewConnectDialToProxy)不会发 Proxy-Authorization,
-/// 而很多沙特 HTTP 代理需要 Basic 认证。本类监听 127.0.0.1:8890,收到 CONNECT 后带上 Basic 认证
+/// 而很多沙特 HTTP 代理需要 Basic 认证。本类监听本地端口,收到 CONNECT 后带上 Basic 认证
 /// 转发给真正的沙特上游代理,再把双向字节原样转运。只处理 CONNECT(HTTPS)。
+/// (Tunnel 进程已改为把上游直接注入 goproxy,不再用本类;App 内的 ProxyTester 用它测候选代理。)
 final class UpstreamRelay {
 
+    /// 共享实例(端口 8890)—— Tunnel 进程用它;App 进程测试请用独立端口实例,避免端口冲突。
     static let shared = UpstreamRelay()
 
-    let listenPort: UInt16 = 8890
+    let listenPort: UInt16
 
-    private let queue = DispatchQueue(label: "dev.duti.upstream-relay")
+    private let queue: DispatchQueue
     private var listener: NWListener?
     private var upstreamHost = ""
     private var upstreamPort: UInt16 = 80
     private var proxyAuthHeader: String?
 
-    private init() {}
+    /// port: 本地监听端口。App 内测试用 8891,避免与 Tunnel 进程的 8890 冲突。
+    init(listenPort: UInt16 = 8890) {
+        self.listenPort = listenPort
+        self.queue = DispatchQueue(label: "dev.duti.upstream-relay.\(listenPort)")
+    }
 
     /// 配置并启动中继。upstream 格式:host:port 或 http://user:pass@host:port。返回是否成功。
     @discardableResult

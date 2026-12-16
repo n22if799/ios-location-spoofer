@@ -1,6 +1,7 @@
 import Foundation
 import CFNetwork
 import Darwin
+import UIKit
 
 /// 反检测自检:在设置页点一下,把"别的 App(比如 آمـر)能读到的、会暴露定位伪装的信号"写进诊断日志,
 /// 并按信号估算一个"被检测概率"(detection estimate,5%–95%)。
@@ -27,6 +28,7 @@ enum ExposureCheck {
         reportInterfaces(report)
         reportDNS(report)
         DiagLog.add("[Check] cert: iOS 没有公开 API 可枚举用户安装的根证书(SecTrustCopyAnchorCertificates 在 iOS 不可用),CA 名称不会暴露给 App")
+        reportCompatibility()
         checkPublicIPLocation(report) {
             logEstimate(report)
             DiagLog.add("[Check] ===== end =====")
@@ -150,6 +152,25 @@ enum ExposureCheck {
                 }
             }
         }.resume()
+    }
+
+    /// 5) iOS 版本兼容性提示:从 2026-11-04 起,多个 iOS 版本(26.2.1/26.5/26.7、18.5/18.7 等)
+    /// 报 location 服务 MITM 被 trustd 证书固定(pinning)拒绝;iOS 27 beta 6 起拒绝非 Apple CA(即使已完全信任)。
+    /// iOS 26+ 的 locationd 会把定位缓存在内存,设置后需重启设备才能生效(开关定位服务不够)。
+    private static func reportCompatibility() {
+        let version = UIDevice.current.systemVersion
+        DiagLog.add("[Check] iOS \(version)")
+        let parts = version.split(separator: ".").compactMap { Int($0) }
+        let major = parts.first ?? 0
+        let minor = parts.count > 1 ? parts[1] : 0
+        if major >= 27 {
+            DiagLog.add("[Check] ⚠️ iOS 27+: Apple rejects non-Apple CA for location service (pinned) — MITM may not work at all")
+        } else if major == 26 || (major == 18 && minor >= 5) {
+            DiagLog.add("[Check] ⚠️ iOS \(version): location MITM may be rejected by trustd pinning for gs-loc.apple.com (reported since 2026-11-04)")
+        }
+        if major >= 26 {
+            DiagLog.add("[Check] ℹ️ iOS 26+: locationd caches fixes — restart the device after setting the location; toggling Location Services is not enough")
+        }
     }
 
     // MARK: - 概率估算

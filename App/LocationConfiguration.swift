@@ -33,6 +33,7 @@ class LocationConfiguration: ObservableObject {
         static let longitude = "spoofed_longitude"
         static let proxyScope = "proxy_scope"
         static let upstreamProxy = "proxy_upstream"
+        static let savedUpstreams = "proxy_upstream_saved"
     }
     
     private init() {
@@ -94,5 +95,27 @@ class LocationConfiguration: ObservableObject {
             userDefaults.set(newValue.trimmingCharacters(in: .whitespaces), forKey: Keys.upstreamProxy)
             userDefaults.synchronize()
         }
+    }
+
+    /// 已保存的上游代理列表(最近添加在前)。
+    var savedUpstreamProxies: [String] {
+        get { userDefaults.stringArray(forKey: Keys.savedUpstreams) ?? [] }
+        set {
+            userDefaults.set(newValue, forKey: Keys.savedUpstreams)
+            userDefaults.synchronize()
+        }
+    }
+
+    func addSavedUpstreamProxy(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        var list = savedUpstreamProxies
+        list.removeAll { $0 == trimmed }
+        list.insert(trimmed, at: 0)
+        savedUpstreamProxies = list
+    }
+
+    func removeSavedUpstreamProxy(_ value: String) {
+        savedUpstreamProxies = savedUpstreamProxies.filter { $0 != value }
     }
 }

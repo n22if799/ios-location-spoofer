@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/pem"
@@ -16,6 +17,7 @@ import (
 	"log"
 	"math/big"
 	"net/http"
+	"net/url"
 	"runtime/cgo"
 	"strings"
 	"sync"
@@ -104,7 +106,7 @@ func golocationspoofer_generateca() (r0, r1 *C.char) {
 }
 
 //export golocationspoofer_startproxy
-func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.double, lon C.double, enabled C.int) C.uintptr_t {
+func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.double, lon C.double, enabled C.int, upstream *C.char) C.uintptr_t {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("PANIC in startproxy: %v", r)
@@ -114,6 +116,11 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 	spoofLat = float64(lat)
 	spoofLon = float64(lon)
 	spoofingEnabled = enabled != 0
+
+	upstreamStr := ""
+	if upstream != nil {
+		upstreamStr = C.GoString(upstream)
+	}
 
 	if certData != nil && keyData != nil {
 		certPEM := C.GoString(certData)
@@ -130,6 +137,10 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 
 	proxy := goproxy.NewProxyHttpServer()
 	proxy.Verbose = false
+
+	// 上游代理必须在 startProxy 里直接注入 goproxy(不能用环境变量):
+	// Go 的 os.Getenv 在 iOS 上读的是进程启动时的快照,Swift 运行中的 setenv 看不到。
+	setupUpstream(proxy, upstreamStr)
 
 	if globalCACert != nil {
 		setupMITM(proxy, globalCACert)
@@ -190,6 +201,50 @@ func golocationspoofer_getcoords() (lat, lon C.double, enabled C.int) {
 	return C.double(spoofLat), C.double(spoofLon), e
 }
 
+// setupUpstream 把出站流量指到上游 HTTP 代理(沙特),带 Basic 认证。
+// 格式:host:port 或 http://user:pass@host:port;空字符串 = 直连(不改)。
+// 直接注入 goproxy 而不是走环境变量:Go 的 os.Getenv 在 iOS 上读的是进程启动时的
+// 环境快照,Swift 运行时 setenv 的值它看不到。
+func setupUpstream(proxy *goproxy.ProxyHttpServer, upstream string) {
+	upstream = strings.TrimSpace(upstream)
+	if upstream == "" {
+		log.Printf("Upstream proxy: none (direct)")
+		return
+	}
+	if !strings.Contains(upstream, "://") {
+		upstream = "http://" + upstream
+	}
+	u, err := url.Parse(upstream)
+	if err != nil || u.Host == "" {
+		log.Printf("Upstream proxy invalid %q: %v", upstream, err)
+		return
+	}
+	auth := ""
+	if u.User != nil {
+		pass, _ := u.User.Password()
+		raw := u.User.Username() + ":" + pass
+		auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(raw))
+	}
+	dial := proxy.NewConnectDialToProxyWithHandler(u.String(), func(req *http.Request) {
+		if auth != "" {
+			req.Header.Set("Proxy-Authorization", auth)
+		}
+	})
+	if dial == nil {
+		log.Printf("Upstream proxy unsupported scheme %q", u.Scheme)
+		return
+	}
+	proxy.ConnectDial = dial
+	if proxy.Tr != nil {
+		proxy.Tr.Proxy = http.ProxyURL(u)
+	}
+	if auth != "" {
+		log.Printf("Upstream proxy set: %s (basic auth)", u.Host)
+	} else {
+		log.Printf("Upstream proxy set: %s", u.Host)
+	}
+}
+
 func setupMITM(proxy *goproxy.ProxyHttpServer, cert *tls.Certificate) {
 	customCaMitm := &goproxy.ConnectAction{
 		Action:    goproxy.ConnectMitm,
@@ -240,6 +295,15 @@ a{color:#007AFF;text-decoration:none}
 </html>`
 
 	proxy.OnRequest().DoFunc(func(req *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
+		// 本机直连证书下载:Safari 打开 http://127.0.0.1:8888/cert 时,
+		// 不依赖 VPN 的域名拦截(mitm.it/rendoor.cert 需要 proxySettings 生效),
+		// 只要 Go 代理在隧道进程里跑着,证书就一定能下载。
+		if req.URL.Path == "/cert" &&
+			(req.Host == "127.0.0.1:8888" || req.Host == "localhost:8888") {
+			resp := goproxy.NewResponse(req, "application/x-x509-ca-cert", http.StatusOK, string(certPEM))
+			resp.Header.Set("Content-Disposition", "attachment; filename=LocationSpoofer-CA.crt")
+			return req, resp
+		}
 		// 兼容:mitm.it 旧路径无视 path,直接返回证书。
 		if req.Host == "mitm.it" || req.Host == "www.mitm.it" {
 			resp := goproxy.NewResponse(req, "application/x-x509-ca-cert", http.StatusOK, string(certPEM))
@@ -354,7 +418,7 @@ func generateCA() (certPEM, keyPEM []byte, err error) {
 			Province:      []string{""},
 			Locality:      []string{""},
 			StreetAddress: []string{""},
-			PostalCode:     []string{""},
+			PostalCode:    []string{""},
 			CommonName:    "Location Spoofer CA",
 		},
 		NotBefore:             time.Now(),

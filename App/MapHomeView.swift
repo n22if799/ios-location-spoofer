@@ -205,6 +205,7 @@ struct MapHomeView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+                .presentationDetents([.large])
         }
         .onAppear {
             refreshVPNStatus()

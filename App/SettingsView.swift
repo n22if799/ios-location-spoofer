@@ -7,6 +7,8 @@ struct SettingsView: View {
     @State private var showCopiedToast = false
     @State private var proxyScope: ProxyScope = LocationConfiguration.shared.proxyScope
     @State private var upstreamProxy: String = LocationConfiguration.shared.upstreamProxy
+    @State private var savedUpstreams: [String] = LocationConfiguration.shared.savedUpstreamProxies
+    @State private var proxyTestResult: String = ""
     @ObservedObject private var diagLog = DiagLog.shared
 
     var body: some View {
@@ -35,6 +37,8 @@ struct SettingsView: View {
                     diagnosticRow(label: "Current Spoofed Location", value: currentLocationText)
                     diagnosticRow(label: "Current Coordinates", value: currentCoordinatesText)
                     diagnosticRow(label: "Initial Setup", value: setupCompletedText)
+                    diagnosticRow(label: "Proxy Scope", value: proxyScope == .appleOnly ? "Apple location only" : "All traffic")
+                    diagnosticRow(label: "Upstream Proxy", value: upstreamStatusText)
 
                     Button(action: { copyDiagnostic() }) {
                         HStack {
@@ -61,13 +65,39 @@ struct SettingsView: View {
                     TextField("Saudi upstream proxy (host:port, optional)", text: $upstreamProxy)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button(action: { applyUpstreamProxy() }) {
-                        HStack {
-                            Image(systemName: "network")
-                            Text("Save Upstream Proxy")
-                            Spacer()
+                    HStack {
+                        Button(action: { testAndSaveUpstream() }) {
+                            HStack {
+                                Image(systemName: "checkmark.shield")
+                                Text("Test & Save")
+                            }
+                            .foregroundColor(.blue)
                         }
-                        .foregroundColor(.blue)
+                        Spacer()
+                        Button("Save only") { applyUpstreamProxy() }
+                            .foregroundColor(.secondary)
+                    }
+                    if !proxyTestResult.isEmpty {
+                        Text(proxyTestResult)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    ForEach(savedUpstreams, id: \.self) { saved in
+                        HStack {
+                            Button(saved) {
+                                upstreamProxy = saved
+                                applyUpstreamProxy()
+                            }
+                            .font(.caption)
+                            Spacer()
+                            Button(role: .destructive) {
+                                LocationConfiguration.shared.removeSavedUpstreamProxy(saved)
+                                savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .font(.caption)
+                        }
                     }
                 }
 
@@ -78,6 +108,14 @@ struct SettingsView: View {
                         HStack {
                             Image(systemName: "eye")
                             Text("Run Exposure Check")
+                            Spacer()
+                        }
+                        .foregroundColor(.blue)
+                    }
+                    Button(action: { SelfTest.run() }) {
+                        HStack {
+                            Image(systemName: "checkmark.seal")
+                            Text("Run Self Test")
                             Spacer()
                         }
                         .foregroundColor(.blue)
@@ -263,6 +301,29 @@ struct SettingsView: View {
 
     // MARK: - 沙特上游代理
 
+    private var upstreamStatusText: String {
+        let value = LocationConfiguration.shared.upstreamProxy
+        return value.isEmpty ? "Direct (device IP)" : value
+    }
+
+    private func testAndSaveUpstream() {
+        let value = upstreamProxy.trimmingCharacters(in: .whitespaces)
+        proxyTestResult = "Testing upstream proxy…"
+        DiagLog.add("[Proxy] testing \(value.isEmpty ? "(empty)" : value)")
+        ProxyTester.test(upstream: value) { result in
+            if result.ok {
+                LocationConfiguration.shared.upstreamProxy = value
+                LocationConfiguration.shared.addSavedUpstreamProxy(value)
+                savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
+                proxyTestResult = "Saudi ✓ \(result.city) — \(result.ip)"
+                DiagLog.add("[Proxy] test PASS: \(result.ip) → \(result.city), \(result.country) (\(result.countryCode)) — saved")
+            } else {
+                proxyTestResult = "Test failed: \(result.message)"
+                DiagLog.add("[Proxy] test FAIL: \(result.message) — \(result.countryCode) \(result.country)")
+            }
+        }
+    }
+
     private func applyUpstreamProxy() {
         LocationConfiguration.shared.upstreamProxy = upstreamProxy
         let value = upstreamProxy.trimmingCharacters(in: .whitespaces)
@@ -285,7 +346,7 @@ struct SettingsView: View {
             "firstSetupCompleted",
             "certDownloaded", "certInstalled", "certTrusted",
             "currentLocationName", "savedLocations", "recentLocations",
-            "proxy_scope", "proxy_upstream"
+            "proxy_scope", "proxy_upstream", "proxy_upstream_saved"
         ]
         for key in keys {
             UserDefaults.standard.removeObject(forKey: key)

@@ -4,6 +4,7 @@ import os.log
 
 struct ContentView: View {
     @State private var firstSetupCompleted: Bool = UserDefaults.standard.bool(forKey: "firstSetupCompleted")
+    @State private var settingsObserver: NSObjectProtocol?
 
     var body: some View {
         Group {
@@ -16,11 +17,22 @@ struct ContentView: View {
         .onAppear {
             loadVPNManagerIfExists()
             // 监听 firstSetupCompleted 变化(FirstSetupView 完成 setup 后会写 UserDefaults)
-            NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-                let newValue = UserDefaults.standard.bool(forKey: "firstSetupCompleted")
-                if newValue != firstSetupCompleted {
-                    firstSetupCompleted = newValue
+            if settingsObserver == nil {
+                settingsObserver = NotificationCenter.default.addObserver(
+                    forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    let newValue = UserDefaults.standard.bool(forKey: "firstSetupCompleted")
+                    if self?.firstSetupCompleted != newValue {
+                        self?.firstSetupCompleted = newValue
+                    }
                 }
+            }
+        }
+        .onDisappear {
+            // 防止重复注册观察者累积(iOS 会在视图进出时多次触发 onAppear)
+            if let observer = settingsObserver {
+                NotificationCenter.default.removeObserver(observer)
+                settingsObserver = nil
             }
         }
     }

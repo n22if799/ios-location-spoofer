@@ -57,7 +57,14 @@ struct FirstSetupView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: currentStep)
-        .alert("Error", isPresented: .constant(errorMessage != nil), presenting: errorMessage) { _ in
+        .alert(
+            "Error",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            ),
+            presenting: errorMessage
+        ) { _ in
             Button("OK") { errorMessage = nil }
         } message: { msg in
             Text(msg)

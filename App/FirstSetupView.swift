@@ -118,26 +118,29 @@ struct FirstSetupView: View {
     // MARK: - 进度页(共用 vpn / cert / trust 三个步骤)
 
     private var progressView: some View {
-        VStack(spacing: 32) {
-            Spacer().frame(height: 40)
+        ScrollView {
+            VStack(spacing: 32) {
+                Spacer().frame(height: 40)
 
-            // 进度条:1/3 → 2/3 → 3/3
-            progressIndicator
+                // 进度条:1/3 → 2/3 → 3/3
+                progressIndicator
 
-            // 当前步骤标题
-            Text(currentStep.title)
-                .font(.title).fontWeight(.bold)
+                // 当前步骤标题
+                Text(currentStep.title)
+                    .font(.title).fontWeight(.bold)
 
-            // 步骤说明
-            stepInstruction
-                .padding(.horizontal, 32)
+                // 步骤说明
+                stepInstruction
+                    .padding(.horizontal, 32)
 
-            Spacer()
+                Spacer(minLength: 24)
 
-            // 操作按钮
-            stepActionButton
-                .padding(.horizontal, 32)
-                .padding(.bottom, 32)
+                // 操作按钮
+                stepActionButton
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 32)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 

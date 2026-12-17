@@ -35,13 +35,14 @@ jobs:
       - name: Generate Xcode project
         run: |
           cd /tmp
-          curl -sSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
-          unzip -qo xcodegen.zip
+          curl -sSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip \
+            || { echo "::error::curl download failed"; exit 1; }
+          unzip -qo xcodegen.zip \
+            || { echo "::error::unzip failed — first bytes:"; head -c 300 xcodegen.zip; exit 1; }
           sudo mkdir -p /usr/local/bin
           sudo mv xcodegen/bin/xcodegen /usr/local/bin/xcodegen
-          sudo mv xcodegen/share/man/man1/xcodegen.1 /usr/local/share/man/man1/ 2>/dev/null || true
           cd "$GITHUB_WORKSPACE"
-          xcodegen generate
+          xcodegen generate || { echo "::error::xcodegen generate failed"; exit 1; }
       - name: Build app (no signing)
         run: |
           set -o pipefail
@@ -81,4 +82,3 @@ jobs:
             URL=$(curl -sS --data-binary @build.log https://paste.rs || echo paste-failed)
             echo "::error title=Build log URL::$URL"
           fi
-          # retry trigger 2

@@ -98,7 +98,7 @@ targets:
       - sdk: NetworkExtension.framework
 
   location-spoofer-tests:
-    type: unit-test
+    type: bundle.unit-test
     platform: iOS
     sources:
       - path: Tests

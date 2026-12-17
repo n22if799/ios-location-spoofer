@@ -150,36 +150,36 @@ struct MapHomeView: View {
                 .onChange(of: mapSelection) { _, newSelection in
                     handleMapSelection(newSelection)
                 }
-            }
-
-            // 底部叠层:右下角"回到我的位置"按钮 + 底部卡片
-            VStack(spacing: 0) {
-                Spacer()
-                HStack {
-                    Spacer()
-                    if let userCoord = lastKnownUserCoord {
-                        Button(action: {
-                            withAnimation {
-                                cameraPosition = .region(MKCoordinateRegion(
-                                    center: userCoord,
-                                    span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
-                                ))
+                // 底部卡片用 safeAreaInset 挂载:任何屏幕尺寸/字体大小下都完整可见,
+                // 不会被 home indicator 或屏幕底边裁切(旧写法 VStack+Spacer 在小屏会溢出裁切)。
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 8) {
+                        HStack {
+                            Spacer()
+                            if let userCoord = lastKnownUserCoord {
+                                Button(action: {
+                                    withAnimation {
+                                        cameraPosition = .region(MKCoordinateRegion(
+                                            center: userCoord,
+                                            span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
+                                        ))
+                                    }
+                                }) {
+                                    Image(systemName: "location.fill")
+                                        .font(.title3)
+                                        .foregroundColor(.blue)
+                                        .padding(12)
+                                        .background(.regularMaterial)
+                                        .clipShape(Circle())
+                                        .shadow(radius: 3)
+                                }
                             }
-                        }) {
-                            Image(systemName: "location.fill")
-                                .font(.title3)
-                                .foregroundColor(.blue)
-                                .padding(12)
-                                .background(.regularMaterial)
-                                .clipShape(Circle())
-                                .shadow(radius: 3)
                         }
+                        .padding(.horizontal, 12)
+
+                        bottomCard
                     }
                 }
-                .padding(.trailing, 12)
-                .padding(.bottom, 8)
-
-                bottomCard
             }
         }
         .sheet(isPresented: $showLocationSheet) {
@@ -241,7 +241,7 @@ struct MapHomeView: View {
 
 
     // 底部卡片:搜索栏 + 输入联想 + 状态信息 + 主操作。
-    // 顶圆角 + .regularMaterial 背景 + 阴影,底部贴屏幕边(ignoresSafeArea bottom)。
+    // 顶圆角 + .regularMaterial 背景;由 safeAreaInset 挂载,内容始终完整可见。
     private var bottomCard: some View {
         VStack(spacing: 12) {
             searchBar
@@ -255,7 +255,6 @@ struct MapHomeView: View {
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
                 .fill(.regularMaterial)
-                .ignoresSafeArea(edges: .bottom)
                 .shadow(color: .black.opacity(0.1), radius: 8, y: -4)
         }
     }
@@ -399,7 +398,7 @@ struct MapHomeView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, 24)
+        .padding(.bottom, 8)
     }
 
     private var locationSheet: some View {

@@ -121,6 +121,9 @@ struct MapHomeView: View {
     @State private var justFavorited: Bool = false
     @State private var lastErrorReason: String = ""
     @State private var isSpoofing: Bool = false
+    @State private var manualLat: String = ""
+    @State private var manualLon: String = ""
+    @State private var manualError: String? = nil
     @StateObject private var locationFetcher = LocationFetcher()
     @StateObject private var searchCompleter = SearchCompleterHelper()
     @State private var spoofedDisplayCoord: CLLocationCoordinate2D? = nil
@@ -184,7 +187,7 @@ struct MapHomeView: View {
         }
         .sheet(isPresented: $showLocationSheet) {
             locationSheet
-                .presentationDetents([.height(220)])
+                .presentationDetents([.height(420), .large])
         }
         .sheet(isPresented: $showRestartLocationGuide) {
             restartLocationGuide
@@ -402,7 +405,7 @@ struct MapHomeView: View {
     }
 
     private var locationSheet: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName: "mappin.circle.fill")
                     .foregroundColor(.red)
@@ -419,7 +422,39 @@ struct MapHomeView: View {
                 Spacer()
             }
 
-            Spacer()
+            // 手动输入坐标:README 承诺的功能 — 可精准定位到具体建筑/门口,
+            // 而不是地图上的兴趣点中心。
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Or enter exact coordinates")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    TextField("Latitude (-90…90)", text: $manualLat)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Longitude (-180…180)", text: $manualLon)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button(action: { useManualCoordinates() }) {
+                        Text("Use")
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.blue.opacity(0.12))
+                            .foregroundColor(.blue)
+                            .cornerRadius(8)
+                    }
+                }
+                if let err = manualError {
+                    Text(err)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+            }
 
             HStack(spacing: 12) {
                 Button(action: { addCurrentSelectionToFavorites() }) {
@@ -449,6 +484,28 @@ struct MapHomeView: View {
             }
         }
         .padding()
+    }
+
+    /// 手动坐标入口:校验范围后走统一的 applySelectedLocation 流程。
+    private func useManualCoordinates() {
+        let latText = manualLat.replacing(",", with: ".").trimmingCharacters(in: .whitespaces)
+        let lonText = manualLon.replacing(",", with: ".").trimmingCharacters(in: .whitespaces)
+        guard let lat = Double(latText), let lon = Double(lonText),
+              lat >= -90, lat <= 90, lon >= -180, lon <= 180,
+              !(lat == 0 && lon == 0) else {
+            manualError = "Enter a valid latitude (-90…90) and longitude (-180…180)"
+            return
+        }
+        manualError = nil
+        keyboardDismiss()
+        applySelectedLocation(
+            name: String(format: "Manual %.4f, %.4f", lat, lon),
+            coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        )
+    }
+
+    private func keyboardDismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private var restartLocationGuide: some View {
@@ -716,10 +773,14 @@ struct MapHomeView: View {
 
         // GCJ-02 转 WGS-84
         let converted = CoordinateConverter.gcj02ToWgs84(lat: coord.latitude, lng: coord.longitude)
-        LocationConfiguration.shared.setCoordinates(latitude: converted.latitude, longitude: converted.longitude)
+        // 真实性抖动:±0.00018°(约 ±20 米)— 从不落在地标正中心,
+        // DNS/WiFi 采样与建筑门口的偏差才像真实手机。App 与 Go 读同一份坐标,确认流程不受影响。
+        let jitterLat = converted.latitude + Double.random(in: -0.00018...0.00018)
+        let jitterLon = converted.longitude + Double.random(in: -0.00018...0.00018)
+        LocationConfiguration.shared.setCoordinates(latitude: jitterLat, longitude: jitterLon)
         UserDefaults.standard.set(name, forKey: "currentLocationName")
         currentLocationName = name
-        DiagLog.add("Coordinates written (WGS-84) to LocationConfiguration + UserDefaults")
+        DiagLog.add("Coordinates written (WGS-84 + jitter ±20m) to LocationConfiguration + UserDefaults")
 
         // 收藏/最近存原始 GCJ-02 坐标(用于显示和地图回显),设为定位时才在 setAsLocation 内转 WGS-84
         addToRecentLocations(name: name, latitude: coord.latitude, longitude: coord.longitude)

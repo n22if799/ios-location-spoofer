@@ -79,6 +79,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -s build.log ]; then
-            URL=$(curl -sS --data-binary @build.log https://paste.rs || echo paste-failed)
-            echo "::error title=Build log URL::$URL"
+            # paste.rs often rejects large logs — upload the FULL build log
+            # as a public release asset instead (downloadable without sign-in).
+            LOG="build-log-${{ github.run_id }}.log"
+            cp build.log "$LOG"
+            gh release view unsigned-ipa >/dev/null 2>&1 \
+              && gh release upload unsigned-ipa "$LOG" --clobber \
+              || gh release create unsigned-ipa "$LOG" --title "Unsigned IPA build" --notes "diagnostics run ${{ github.run_id }}"
+            echo "::error title=Build log::release asset $LOG"
           fi

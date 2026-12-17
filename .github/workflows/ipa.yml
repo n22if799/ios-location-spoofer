@@ -88,4 +88,4 @@ jobs:
               || gh release create unsigned-ipa "$LOG" --title "Unsigned IPA build" --notes "diagnostics run ${{ github.run_id }}"
             echo "::error title=Build log::release asset $LOG"
           fi
-          # retry
+          # retry trigger 3

@@ -103,7 +103,7 @@ struct SettingsView: View {
 
                 // 反检测自检
                 Section(header: Text("Stealth Check"),
-                        footer: Text("Lists what another app can read from this device while the VPN is connected. Results go to the Flow Logs below.")) {
+                        footer: Text("Lists what another app can read from this device while the VPN is connected. Run MITM Test answers definitively whether iOS lets us intercept Apple's location service on this iOS version. Results go to the Flow Logs below.")) {
                     Button(action: { ExposureCheck.run() }) {
                         HStack {
                             Image(systemName: "eye")
@@ -116,6 +116,14 @@ struct SettingsView: View {
                         HStack {
                             Image(systemName: "checkmark.seal")
                             Text("Run Self Test")
+                            Spacer()
+                        }
+                        .foregroundColor(.blue)
+                    }
+                    Button(action: { MitmTest.run() }) {
+                        HStack {
+                            Image(systemName: "shield.lefthalf.filled")
+                            Text("Run MITM Test")
                             Spacer()
                         }
                         .foregroundColor(.blue)

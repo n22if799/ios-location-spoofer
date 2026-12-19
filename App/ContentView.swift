@@ -17,13 +17,14 @@ struct ContentView: View {
         .onAppear {
             loadVPNManagerIfExists()
             // 监听 firstSetupCompleted 变化(FirstSetupView 完成 setup 后会写 UserDefaults)
+            // 注意:View 是 struct,不能用 [weak self];@State 属性通过存储引用在闭包内直接读写。
             if settingsObserver == nil {
                 settingsObserver = NotificationCenter.default.addObserver(
                     forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-                ) { [weak self] _ in
+                ) { _ in
                     let newValue = UserDefaults.standard.bool(forKey: "firstSetupCompleted")
-                    if self?.firstSetupCompleted != newValue {
-                        self?.firstSetupCompleted = newValue
+                    if firstSetupCompleted != newValue {
+                        firstSetupCompleted = newValue
                     }
                 }
             }

@@ -1,5 +1,9 @@
 name: Generate CA
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/gen-ca.yml'
   workflow_dispatch:
 
 jobs:

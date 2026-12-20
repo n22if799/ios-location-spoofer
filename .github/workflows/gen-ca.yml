@@ -1,0 +1,51 @@
+name: Generate CA
+on:
+  workflow_dispatch:
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate self-signed CA
+        run: |
+          pip install cryptography -q
+          python3 - <<'EOF'
+          import base64
+          from cryptography import x509
+          from cryptography.x509.oid import NameOID
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          import datetime
+
+          key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+          subject = issuer = x509.Name([
+              x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Location Spoofer"),
+              x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
+              x509.NameAttribute(NameOID.COMMON_NAME, "Location Spoofer CA"),
+          ])
+          cert = (
+              x509.CertificateBuilder()
+              .subject_name(subject)
+              .issuer_name(issuer)
+              .public_key(key.public_key())
+              .serial_number(x509.random_serial_number())
+              .not_valid_before(datetime.datetime.now(datetime.timezone.utc))
+              .not_valid_after(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=3650))
+              .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+              .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=True, crl_sign=True,
+                                           key_encipherment=True, content_commitment=False,
+                                           extended_key_usage=None, encipher_only=None, decipher_only=None), critical=True)
+              .sign(key, hashes.SHA256())
+          )
+          cert_pem = cert.public_bytes(serialization.Encoding.PEM).decode()
+          key_pem  = key.private_bytes(serialization.Encoding.PEM,
+                                       serialization.Encoding.PKCS8,
+                                       serialization.NoEncryption()).decode()
+          der = cert.public_bytes(serialization.Encoding.DER)
+          print("===CERT_PEM_B64===")
+          print(base64.b64encode(cert_pem.encode()).decode())
+          print("===KEY_PEM_B64===")
+          print(base64.b64encode(key_pem.encode()).decode())
+          print("===CERT_DER_B64===")
+          print(base64.b64encode(der).decode())
+          EOF

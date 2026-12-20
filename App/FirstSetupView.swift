@@ -5,7 +5,7 @@ import NetworkExtension
 enum SetupStep: Int, CaseIterable {
     case welcome = 0  // 欢迎页
     case vpn = 1      // 步骤 1:VPN 权限
-    case cert = 2     // 步骤 2a:下载证书(唤起 Safari)
+    case cert = 2     // 步骤 2a:分享证书描述文件
     case install = 3  // 步骤 2b:安装描述文件
     case trust = 4    // 步骤 3:证书信任
     case done = 5     // 完成页
@@ -38,6 +38,7 @@ struct FirstSetupView: View {
     @State private var isProcessing: Bool = false
     @State private var showInstallConfirm: Bool = false
     @State private var showTrustConfirm: Bool = false
+    @State private var profileURL: URL? = nil
 
     /// 配置完成回调,由 ContentView 监听 firstSetupCompleted 变化即可,这里不必显式传
 
@@ -57,6 +58,11 @@ struct FirstSetupView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: currentStep)
+        .onAppear {
+            // تجهيز ملف التعريف مسبقًا: الشهادة المضمّنة تُكتب إلى App Group
+            // (كي يستخدمها النفق) ويُبنى ملف .mobileconfig للمشاركة.
+            profileURL = CertificateInstaller.prepareProfile()
+        }
         .alert(
             "Error",
             isPresented: Binding(
@@ -186,17 +192,28 @@ struct FirstSetupView: View {
             }
         case .cert:
             VStack(spacing: 12) {
-                Text("Make sure the VPN is connected (this screen connects it automatically), then tap the button. Safari will download the certificate directly from the app's local server.")
+                Text("Tap the Share button below, choose \"Save to Files\", then open the Files app, tap the downloaded profile, and confirm Install. No VPN needed — the certificate ships inside the app.")
                     .font(.body)
                     .multilineTextAlignment(.center)
-                Text("Follow the system prompts to install the certificate.")
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                Text("If Safari says the certificate already exists, or it goes straight to the Trust Settings screen, the certificate is already installed. Close Safari and continue to the next step.")
+                Text("After installing, continue to the next step.")
                     .font(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
+                if let url = profileURL {
+                    ShareLink(item: url) {
+                        Label("Share Certificate Profile", systemImage: "square.and.arrow.up")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(10)
+                            .background(Color.blue.opacity(0.12))
+                            .foregroundColor(.blue)
+                            .cornerRadius(10)
+                    }
+                } else {
+                    Text("Preparing profile…")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
         case .install:
             VStack(alignment: .leading, spacing: 14) {
@@ -244,16 +261,15 @@ struct FirstSetupView: View {
             }
             .disabled(isProcessing)
         case .cert:
-            Button(action: { triggerCertInstall() }) {
-                Text(isProcessing ? "Opening..." : "Install Certificate")
+            Button(action: { showInstallConfirm = true }) {
+                Text("I've Downloaded It, Next")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding()
-                    .background(isProcessing ? Color.gray : Color.blue)
+                    .background(Color.blue)
                     .foregroundColor(.white)
                     .cornerRadius(12)
             }
-            .disabled(isProcessing)
         case .install:
             Button(action: { showInstallConfirm = true }) {
                 Text("I've Installed It, Next")
@@ -350,63 +366,8 @@ struct FirstSetupView: View {
     }
 
     private func triggerCertInstall() {
-        isProcessing = true
-
-        // 证书由隧道进程里的 Go 代理直接提供(127.0.0.1:8888),必须先连上 VPN。
-        if let manager = ContentView.vpnManager, manager.connection.status == .connected {
-            openCertificatePage()
-            return
-        }
-
-        // 没连上就先连:已有配置直接启动,否则现场安装。
-        if let manager = ContentView.vpnManager {
-            startTunnelThenOpenCertificate(manager: manager)
-        } else {
-            ContentView.installAndStartVPN { result in
-                DispatchQueue.main.async {
-                    switch result {
-                    case .success(let manager):
-                        startTunnelThenOpenCertificate(manager: manager)
-                    case .failure(let error):
-                        isProcessing = false
-                        errorMessage = "VPN connection failed: \(error.localizedDescription). Connect the VPN first, then download the certificate."
-                    }
-                }
-            }
-        }
-    }
-
-    /// 启动隧道,连上后打开证书页;超时给出明确指引。
-    private func startTunnelThenOpenCertificate(manager: NETunnelProviderManager) {
-        do {
-            try manager.connection.startVPNTunnel()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                if manager.connection.status == .connected {
-                    openCertificatePage()
-                } else {
-                    isProcessing = false
-                    errorMessage = "VPN connection timed out. The certificate is served over the VPN, so it must be connected first. Try again."
-                }
-            }
-        } catch {
-            isProcessing = false
-            errorMessage = "Failed to start VPN: \(error.localizedDescription)"
-        }
-    }
-
-    private func openCertificatePage() {
-        CertificateInstaller.installCertificate { success, errMsg in
-            DispatchQueue.main.async {
-                isProcessing = false
-                if success {
-                    // Safari 已唤起,等用户从 Safari 回来后,先到"安装描述文件"步骤
-                    UserDefaults.standard.set(true, forKey: "certDownloaded")
-                    currentStep = .install
-                } else {
-                    errorMessage = errMsg ?? "Failed to launch certificate installation"
-                }
-            }
-        }
+        // شهادة جديدة: مضمّنة في التطبيق، ولا تحتاج VPN أو Safari.
+        // تعليمات المشاركة ظاهرة في stepInstruction عند .cert.
     }
 
     private func confirmTrust() {

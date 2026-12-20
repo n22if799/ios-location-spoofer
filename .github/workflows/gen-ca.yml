@@ -53,9 +53,11 @@ jobs:
               .sign(key, hashes.SHA256())
           )
           cert_pem = cert.public_bytes(serialization.Encoding.PEM).decode()
-          key_pem  = key.private_bytes(serialization.Encoding.PEM,
-                                       serialization.Encoding.PKCS8,
-                                       serialization.NoEncryption()).decode()
+          key_pem  = key.private_bytes(
+              serialization.Encoding.PEM,
+              serialization.PrivateFormat.PKCS8,
+              serialization.NoEncryption(),
+          ).decode()
           der = cert.public_bytes(serialization.Encoding.DER)
           print("===CERT_PEM_B64===")
           print(base64.b64encode(cert_pem.encode()).decode())

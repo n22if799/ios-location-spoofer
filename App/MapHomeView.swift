@@ -787,7 +787,7 @@ struct MapHomeView: View {
 
         // 检查 VPN 状态,需要时自动连
         if !vpnConnected {
-            connectVPNForSpoofing(expectedLat: converted.latitude, expectedLon: converted.longitude) { success, errorMsg in
+            connectVPNForSpoofing(expectedLat: jitterLat, expectedLon: jitterLon) { success, errorMsg in
                 if success {
                     DiagLog.add("[cold-start] connectVPNForSpoofing callback success → close sheet, show tutorial in 1s")
                     // VPN 连上后,弹出"重启定位服务"教学
@@ -813,7 +813,7 @@ struct MapHomeView: View {
             // VPN 已连:无感重启 tunnel,让 Network Extension 重读新坐标。
             // 临时观察者驱动 stop→等disconnect→start→等connect 两阶段状态机,8 秒超时。
             showLocationSheet = false
-            restartVPNForNewCoordinates(expectedLat: converted.latitude, expectedLon: converted.longitude)
+            restartVPNForNewCoordinates(expectedLat: jitterLat, expectedLon: jitterLon)
         }
     }
 

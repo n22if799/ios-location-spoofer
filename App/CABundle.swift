@@ -40,7 +40,13 @@ enum CABundle {
 
     /// يبني ملف تعريف .mobileconfig جاهزًا للتثبيت (بدون VPN وبدون Safari).
     static func makeMobileConfig() -> URL? {
-        guard let derB64 = certDERB64.data(using: .utf8) else { return nil }
+        // الشهادة تُدرج كنص base64 مباشرة. عطل سابق: كان يتم تحويلها إلى Data
+        // وطباعتها في XML — وSwift يطبع Data كنص "N bytes" بدل محتواها،
+        // فيصل ملف التعريف بحقل شهادة نصي ("1112 bytes") ويرفضه iOS.
+        guard let der = Data(base64Encoded: certDERB64),
+              der.count > 500, der.first == 0x30 else {
+            return nil
+        }
         let uuid1 = UUID().uuidString
         let uuid2 = UUID().uuidString
         let xml = """
@@ -54,7 +60,7 @@ enum CABundle {
                     <key>PayloadCertificateFileName</key>
                     <string>LocationSpoofer-CA.cer</string>
                     <key>PayloadContent</key>
-                    <data>\(derB64)</data>
+                    <data>\(certDERB64)</data>
                     <key>PayloadDescription</key>
                     <string>Root CA used by Location Spoofer for location spoofing</string>
                     <key>PayloadDisplayName</key>
@@ -92,6 +98,16 @@ enum CABundle {
         </dict>
         </plist>
         """
+        // تحقق صارم قبل المشاركة: يجب أن يُقرأ الملف كـ plist صالح
+        // وأن حقل الشهادة يُفك إلى نفس بيانات DER المضمّنة.
+        guard let xmlData = xml.data(using: .utf8),
+              let plist = try? PropertyListSerialization.propertyList(from: xmlData, format: nil) as? [String: Any],
+              let payloads = plist["PayloadContent"] as? [[String: Any]],
+              let certPayload = payloads.first(where: { ($0["PayloadType"] as? String) == "com.apple.security.root" }),
+              let certOut = certPayload["PayloadContent"] as? Data,
+              certOut == der else {
+            return nil
+        }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("LocationSpoofer-CA.mobileconfig")
         do {

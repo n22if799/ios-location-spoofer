@@ -108,8 +108,13 @@ enum CABundle {
               certOut == der else {
             return nil
         }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LocationSpoofer-CA.mobileconfig")
+        // اكتب الملف في مجلد Documents ليظهر دائمًا في تطبيق Files
+        // (On My iPhone > Location Spoofer) — tmp يعتمد على ورقة المشاركة وقد يُمسح.
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fm.temporaryDirectory
+        try? fm.createDirectory(at: docs, withIntermediateDirectories: true)
+        let url = docs.appendingPathComponent("LocationSpoofer-CA.mobileconfig")
         do {
             try xml.write(to: url, atomically: true, encoding: .utf8)
             return url

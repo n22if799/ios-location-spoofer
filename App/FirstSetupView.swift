@@ -61,7 +61,7 @@ struct FirstSetupView: View {
         .animation(.easeInOut(duration: 0.3), value: currentStep)
         .onAppear {
             // تجهيز ملف التعريف مسبقًا: الشهادة المضمّنة تُكتب إلى App Group
-            // (كي يستخدمها النفق) ويُبنى ملف .mobileconfig للمشاركة.
+            // (كي يستخدمها النفق) ويُبنى ملف .mobileconfig في Documents.
             profileURL = CertificateInstaller.prepareProfile()
         }
         .alert(
@@ -214,7 +214,7 @@ struct FirstSetupView: View {
             }
         case .cert:
             VStack(spacing: 12) {
-                Text("Tap the Share button below, choose \"Save to Files\", then open the Files app, tap the downloaded profile, and confirm Install. No VPN needed — the certificate ships inside the app.")
+                Text("Two ways to get the profile: tap the Share button below and choose \"Save to Files\", or open the Files app → On My iPhone → Location Spoofer → tap LocationSpoofer-CA.mobileconfig. Then tap it and confirm Install. No VPN needed — the certificate ships inside the app.")
                     .font(.body)
                     .multilineTextAlignment(.center)
                 Text("After installing, continue to the next step.")
@@ -232,9 +232,9 @@ struct FirstSetupView: View {
                             .cornerRadius(10)
                     }
                 } else {
-                    Text("Preparing profile…")
+                    Text("Profile could not be generated — force-quit the app and reopen it. If it keeps failing, send the Flow Logs to support.")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.red)
                 }
             }
         case .install:

@@ -13,7 +13,7 @@ jobs:
       - name: Unpack release IPA and verify shipped features
         run: |
           python3 << 'PYEOF'
-          import zipfile, subprocess, plistlib, os, hashlib
+          import zipfile, subprocess, plistlib, os, hashlib, urllib.request
 
           url = "https://github.com/n22if799/ios-location-spoofer/releases/download/unsigned-ipa/location-spoofer-unsigned.ipa"
           subprocess.run(["curl", "-sSL", "-o", "app.ipa", url], check=True)
@@ -47,7 +47,14 @@ jobs:
           print("\nAPP Info.plist (full dump):")
           for k in sorted(ip.keys()):
               print(f"  {k} = {ip[k]}")
-          print(f"\nUILaunchScreen present: {'UILaunchScreen' in ip}")
+
+          fail = False
+          if "UILaunchScreen" not in ip:
+              print("  *** UILaunchScreen MISSING ***"); fail = True
+          if not ip.get("UIFileSharingEnabled"):
+              print("  *** UIFileSharingEnabled MISSING ***"); fail = True
+          if not ip.get("LSSupportsOpeningDocumentsInPlace"):
+              print("  *** LSSupportsOpeningDocumentsInPlace MISSING ***"); fail = True
 
           appex = None
           for root, dirs, files in os.walk(app):
@@ -59,6 +66,8 @@ jobs:
               xip = load_plist(os.path.join(appex, "Info.plist"))
               print(f"  CFBundleIdentifier: {xip.get('CFBundleIdentifier')}")
               print(f"  NSExtensionPointIdentifier: {xip.get('NSExtension', {}).get('NSExtensionPointIdentifier')}")
+          else:
+              print("  *** MISSING ***"); fail = True
 
           def strings_of(path):
               return subprocess.run(["strings", path], capture_output=True, text=True).stdout
@@ -69,12 +78,14 @@ jobs:
 
           checks_app = [
               "Save to Files",
+              "Two ways to get the profile",
+              "Open Settings",
               "Run MITM Test",
               "All traffic",
               "Or enter exact coordinates",
               "LOCATIONSPOOFER_CA_Certificate",
               "Certificate Trust",
-              "Open Settings",
+              "Profile could not be generated",
           ]
           print("\nAPP BINARY STRING CHECKS:")
           missing_app = []
@@ -82,13 +93,15 @@ jobs:
               ok = c in s
               print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
               if not ok: missing_app.append(c)
+          if missing_app:
+              fail = True
 
           has_cert_blob = any(line.startswith("MI") and len(line) > 800 for line in s.splitlines())
           print(f"  [{'FOUND' if has_cert_blob else 'MISSING'}]  embedded CA certificate base64 blob")
+          if not has_cert_blob: fail = True
 
           checks_tunnel = ["golocationspoofer_startproxy", "gs-loc.apple.com", "gsp-ssl.ls.apple.com"]
           print("\nTUNNEL BINARY STRING CHECKS:")
-          missing_tunnel = []
           if appex:
               xip2 = load_plist(os.path.join(appex, "Info.plist"))
               xbin = os.path.join(appex, xip2.get("CFBundleExecutable", "location-spoofer-tunnel"))
@@ -97,15 +110,26 @@ jobs:
               for c in checks_tunnel:
                   ok = c in s2
                   print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
-                  if not ok: missing_tunnel.append(c)
+                  if not ok: fail = True
               for c in ["CONNECT", "upstream"]:
                   print(f"  [{'FOUND' if c in s2 else 'MISSING'}]  {c}")
 
+          # source-level check: the coord-confirmation jitter fix must be in main
+          print("\nSOURCE CHECK (coord-confirmation fix on main):")
+          try:
+              src = urllib.request.urlopen(
+                  "https://raw.githubusercontent.com/n22if799/ios-location-spoofer/main/App/MapHomeView.swift",
+                  timeout=30).read().decode()
+              fixed = src.count("expectedLat: jitterLat, expectedLon: jitterLon")
+              print(f"  jitter-aware confirm calls found: {fixed} (expect 2)")
+              if fixed < 2:
+                  print("  *** COORD FIX MISSING FROM SOURCE ***"); fail = True
+          except Exception as e:
+              print(f"  fetch failed: {e}"); fail = True
+
           print("\n" + "=" * 50)
-          print(f"SUMMARY: missing in app: {missing_app or 'NONE'}")
-          print(f"SUMMARY: missing in tunnel: {missing_tunnel or 'NONE'}")
-          if appex is None or missing_app or missing_tunnel or "UILaunchScreen" not in ip:
-              print("RESULT: FAIL")
+          if fail:
+              print("RESULT: FAIL — see *** markers above")
               raise SystemExit(1)
-          print("RESULT: ALL CORE FEATURES PRESENT IN SHIPPED IPA")
+          print("RESULT: ALL CHECKS PASSED — shipped IPA contains every feature and fix")
           PYEOF

@@ -1,0 +1,131 @@
+name: verify-ipa
+
+on:
+  push:
+    paths: ['.github/workflows/verify-ipa.yml']
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Unpack release IPA and verify shipped features
+        run: |
+          python3 << 'PYEOF'
+          import zipfile, subprocess, plistlib, os, hashlib
+
+          url = "https://github.com/n22if799/ios-location-spoofer/releases/download/unsigned-ipa/location-spoofer-unsigned.ipa"
+          subprocess.run(["curl", "-sSL", "-o", "app.ipa", url], check=True)
+
+          size = os.path.getsize("app.ipa")
+          sha = hashlib.sha256(open("app.ipa", "rb").read()).hexdigest()
+          print(f"IPA size: {size} bytes")
+          print(f"IPA sha256: {sha}")
+
+          d = "ipa"
+          with zipfile.ZipFile("app.ipa") as z:
+              z.extractall(d)
+
+          # locate .app
+          app = None
+          for root, dirs, files in os.walk(d):
+              for f in files:
+                  if f.endswith(".app") and os.path.isdir(os.path.join(root, f)):
+                      app = os.path.join(root, f)
+          print(f"\nAPP BUNDLE: {app}")
+          print("\nBUNDLE TREE:")
+          for root, dirs, files in os.walk(app):
+              rel = os.path.relpath(root, app)
+              for f in files:
+                  p = os.path.join(rel, f) if rel != "." else f
+                  print(f"  {p}  ({os.path.getsize(os.path.join(root, f))} bytes)")
+
+          def load_plist(path):
+              try:
+                  with open(path, "rb") as fh:
+                      return plistlib.load(fh)
+              except Exception as e:
+                  return {"ERROR": str(e)}
+
+          ip = load_plist(os.path.join(app, "Info.plist"))
+          print("\nAPP Info.plist:")
+          for k in ["CFBundleDisplayName", "CFBundleName", "CFBundleIdentifier", "CFBundleShortVersionString"]:
+              print(f"  {k}: {ip.get(k)}")
+
+          # find appex
+          appex = None
+          for root, dirs, files in os.walk(app):
+              for f in files:
+                  if f.endswith(".appex"):
+                      appex = os.path.join(root, f)
+          print(f"\nTUNNEL EXTENSION: {appex}")
+          if appex:
+              xip = load_plist(os.path.join(appex, "Info.plist"))
+              ext = xip.get("NSExtension", {})
+              print(f"  CFBundleIdentifier: {xip.get('CFBundleIdentifier')}")
+              print(f"  NSExtensionPointIdentifier: {ext.get('NSExtensionPointIdentifier')}")
+          else:
+              print("  *** MISSING — PacketTunnel extension not embedded! ***")
+
+          def strings_of(path):
+              out = subprocess.run(["strings", path], capture_output=True, text=True).stdout
+              return out
+
+          appbin = os.path.join(app, ip.get("CFBundleExecutable", "location-spoofer"))
+          if not os.path.exists(appbin):
+              # fallback: first Mach-O in .app root
+              for f in os.listdir(app):
+                  if not f.endswith((".plist", ".lproj")):
+                      appbin = os.path.join(app, f); break
+          print(f"\nAPP BINARY: {appbin} ({os.path.getsize(appbin)} bytes)")
+
+          checks_app = [
+              "Save to Files",
+              "Run MITM Test",
+              "Test & Save",
+              "All traffic",
+              "Or enter exact coordinates",
+              "LOCATIONSPOOFER_CA_Certificate",
+              "Certificate Trust",
+          ]
+          print("\nAPP BINARY STRING CHECKS:")
+          s = strings_of(appbin)
+          missing_app = []
+          for c in checks_app:
+              ok = c in s
+              print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
+              if not ok: missing_app.append(c)
+
+          # CA base64 cert blob: look for X.509 DER base64 signature inside binary
+          has_cert_blob = any(line.startswith("MI") and len(line) > 800 for line in s.splitlines())
+          print(f"  [{'FOUND' if has_cert_blob else 'MISSING'}]  embedded CA certificate base64 blob")
+
+          checks_tunnel = [
+              "golocationspoofer_startproxy",
+              "gs-loc.apple.com",
+              "gsp-ssl.ls.apple.com",
+          ]
+          print("\nTUNNEL BINARY STRING CHECKS:")
+          missing_tunnel = []
+          if appex:
+              xip2 = load_plist(os.path.join(appex, "Info.plist"))
+              xbin = os.path.join(appex, xip2.get("CFBundleExecutable", "location-spoofer-tunnel"))
+              print(f"  TUNNEL BINARY: {xbin} ({os.path.getsize(xbin) if os.path.exists(xbin) else 'MISSING'} bytes)")
+              s2 = strings_of(xbin)
+              for c in checks_tunnel:
+                  ok = c in s2
+                  print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
+                  if not ok: missing_tunnel.append(c)
+              # upstream wiring marker: proxy.ConnectDial exists as symbol-ish string
+              for c in ["CONNECT", "upstream"]:
+                  print(f"  [{'FOUND' if c in s2 else 'MISSING'}]  {c}")
+
+          print("\n=" * 50)
+          print(f"SUMMARY: missing in app: {missing_app or 'NONE'}")
+          print(f"SUMMARY: missing in tunnel: {missing_tunnel or 'NONE'}")
+          if appex is None or missing_app or missing_tunnel:
+              print("RESULT: FAIL")
+              raise SystemExit(1)
+          print("RESULT: ALL FEATURES PRESENT IN SHIPPED IPA")
+          PYEOF

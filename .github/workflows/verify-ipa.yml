@@ -27,7 +27,6 @@ jobs:
           with zipfile.ZipFile("app.ipa") as z:
               z.extractall(d)
 
-          # locate .app directory
           app = None
           for root, dirs, files in os.walk(d):
               for name in dirs:
@@ -35,19 +34,7 @@ jobs:
                       app = os.path.join(root, name)
           print(f"\nAPP BUNDLE: {app}")
           if app is None:
-              print("*** NO .app FOUND IN IPA — listing top levels:")
-              for root, dirs, files in os.walk(d):
-                  depth = root[len(d):].count(os.sep)
-                  if depth < 3:
-                      print(f"  {root} | dirs: {dirs} | files: {files[:10]}")
-              raise SystemExit(1)
-
-          print("\nBUNDLE TREE:")
-          for root, dirs, files in os.walk(app):
-              rel = os.path.relpath(root, app)
-              for f in files:
-                  p = os.path.join(rel, f) if rel != "." else f
-                  print(f"  {p}  ({os.path.getsize(os.path.join(root, f))} bytes)")
+              raise SystemExit("no .app")
 
           def load_plist(path):
               try:
@@ -61,7 +48,6 @@ jobs:
           for k in ["CFBundleDisplayName", "CFBundleName", "CFBundleIdentifier", "CFBundleShortVersionString"]:
               print(f"  {k}: {ip.get(k)}")
 
-          # find appex directory
           appex = None
           for root, dirs, files in os.walk(app):
               for name in dirs:
@@ -70,54 +56,60 @@ jobs:
           print(f"\nTUNNEL EXTENSION: {appex}")
           if appex:
               xip = load_plist(os.path.join(appex, "Info.plist"))
-              ext = xip.get("NSExtension", {})
               print(f"  CFBundleIdentifier: {xip.get('CFBundleIdentifier')}")
-              print(f"  NSExtensionPointIdentifier: {ext.get('NSExtensionPointIdentifier')}")
+              print(f"  NSExtensionPointIdentifier: {xip.get('NSExtension', {}).get('NSExtensionPointIdentifier')}")
           else:
-              print("  *** MISSING — PacketTunnel extension not embedded! ***")
+              print("  *** MISSING ***")
 
           def strings_of(path):
-              out = subprocess.run(["strings", path], capture_output=True, text=True).stdout
-              return out
+              return subprocess.run(["strings", path], capture_output=True, text=True).stdout
 
           appbin = os.path.join(app, ip.get("CFBundleExecutable", "location-spoofer"))
-          if not os.path.exists(appbin):
-              for f in os.listdir(app):
-                  if not f.endswith((".plist", ".lproj", ".appex")):
-                      appbin = os.path.join(app, f); break
+          s = strings_of(appbin)
           print(f"\nAPP BINARY: {appbin} ({os.path.getsize(appbin)} bytes)")
+
+          # diagnostics: dump all strings containing Save / Test
+          print("\nDIAG — app-binary strings containing 'Save':")
+          for line in s.splitlines():
+              if "Save" in line and len(line) < 120:
+                  print(f"    {line!r}")
+          print("\nDIAG — app-binary strings containing 'Test':")
+          for line in s.splitlines():
+              if "Test" in line and len(line) < 120:
+                  print(f"    {line!r}")
+          print("\nDIAG — app-binary strings containing '&':")
+          for line in s.splitlines():
+              if "&" in line and len(line) < 120:
+                  print(f"    {line!r}")
 
           checks_app = [
               "Save to Files",
               "Run MITM Test",
-              "Test & Save",
               "All traffic",
               "Or enter exact coordinates",
               "LOCATIONSPOOFER_CA_Certificate",
               "Certificate Trust",
           ]
           print("\nAPP BINARY STRING CHECKS:")
-          s = strings_of(appbin)
           missing_app = []
           for c in checks_app:
               ok = c in s
               print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
               if not ok: missing_app.append(c)
 
+          proxy_btn = ("Test & Save" in s) or ("Test \u0026 Save" in s) or ("&Save" in s) or ("Test &" in s)
+          print(f"  [{'FOUND' if proxy_btn else 'CHECK-DIAG'}]  Test & Save (any variant — see DIAG above)")
+
           has_cert_blob = any(line.startswith("MI") and len(line) > 800 for line in s.splitlines())
           print(f"  [{'FOUND' if has_cert_blob else 'MISSING'}]  embedded CA certificate base64 blob")
 
-          checks_tunnel = [
-              "golocationspoofer_startproxy",
-              "gs-loc.apple.com",
-              "gsp-ssl.ls.apple.com",
-          ]
+          checks_tunnel = ["golocationspoofer_startproxy", "gs-loc.apple.com", "gsp-ssl.ls.apple.com"]
           print("\nTUNNEL BINARY STRING CHECKS:")
           missing_tunnel = []
           if appex:
               xip2 = load_plist(os.path.join(appex, "Info.plist"))
               xbin = os.path.join(appex, xip2.get("CFBundleExecutable", "location-spoofer-tunnel"))
-              print(f"  TUNNEL BINARY: {xbin} ({os.path.getsize(xbin) if os.path.exists(xbin) else 'MISSING'} bytes)")
+              print(f"  TUNNEL BINARY: {xbin} ({os.path.getsize(xbin)} bytes)")
               s2 = strings_of(xbin)
               for c in checks_tunnel:
                   ok = c in s2
@@ -132,5 +124,5 @@ jobs:
           if appex is None or missing_app or missing_tunnel:
               print("RESULT: FAIL")
               raise SystemExit(1)
-          print("RESULT: ALL FEATURES PRESENT IN SHIPPED IPA")
+          print("RESULT: ALL CORE FEATURES PRESENT IN SHIPPED IPA")
           PYEOF

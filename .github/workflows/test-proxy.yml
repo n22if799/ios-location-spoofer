@@ -10,140 +10,167 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Test Saudi proxies (exit IP + trasol reachability)
+      - name: Test Saudi proxies (dynamic lists + diagnostics)
         run: |
           python3 << 'PYEOF'
-          import socket, ssl, struct
+          import socket, ssl, struct, json, urllib.request
 
-          TARGET = "trasol.moia.gov.sa"
           IPAPI = "ipapi.co"
+          TARGET = "trasol.moia.gov.sa"
 
-          HTTP_PROXIES = [
-              ("168.149.86.10", 8080),
-              ("93.112.148.204", 8080),
-              ("93.112.221.198", 8080),
-          ]
-          SOCKS4_PROXIES = [
-              ("80.253.185.197", 1080),
-          ]
-
-          def http_via_connect(host, port, target_host, target_port, timeout=20):
-              s = socket.create_connection((host, port), timeout=timeout)
-              s.settimeout(timeout)
-              s.sendall(f"CONNECT {target_host}:{target_port} HTTP/1.1\r\nHost: {target_host}:{target_port}\r\n\r\n".encode())
-              resp = b""
-              while b"\r\n\r\n" not in resp:
-                  chunk = s.recv(4096)
-                  if not chunk:
-                      break
-                  resp += chunk
-              head = resp.split(b"\r\n\r\n")[0].decode(errors="replace")
-              status = head.split("\r\n")[0]
-              if " 200" not in status:
-                  try: s.close()
-                  except Exception: pass
-                  return None, status
-              ctx = ssl.create_default_context()
-              ctx.check_hostname = False
-              ctx.verify_mode = ssl.CERT_NONE
-              try:
-                  ss = ctx.wrap_socket(s, server_hostname=target_host)
-              except Exception as e:
-                  try: s.close()
-                  except Exception: pass
-                  return None, f"TLS fail: {e}"
-              ss.sendall(f"GET / HTTP/1.1\r\nHost: {target_host}\r\nUser-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)\r\nConnection: close\r\n\r\n".encode())
-              data = b""
-              try:
-                  while True:
-                      chunk = ss.recv(8192)
-                      if not chunk: break
-                      data += chunk
-                      if len(data) > 200000: break
-              except Exception:
-                  pass
-              return data, status
-
-          def test_http(host, port):
-              r = {}
-              data, status = http_via_connect(host, port, IPAPI, 443)
-              r["connect_status"] = status
-              if data:
-                  body = data.split(b"\r\n\r\n", 1)[-1].decode(errors="replace")
-                  r["exit_ip_check"] = body[:250]
-                  if b'Saudi Arabia' in data or b'"country_code":"SA"' in data:
-                      r["exit_country"] = "SA"
-                  else:
-                      r["exit_country"] = "NOT-SA?"
-              return r
-
-          def socks4_connect(host, port, target_host, target_port, timeout=15):
-              s = socket.create_connection((host, port), timeout=timeout)
-              s.settimeout(timeout)
-              ip = socket.inet_aton(socket.gethostbyname(target_host))
-              s.sendall(struct.pack("!BBH", 4, 1, target_port) + ip + b"\x00")
-              resp = s.recv(8)
-              if len(resp) < 8 or resp[1] != 0x5A:
-                  try: s.close()
-                  except Exception: pass
-                  return None, f"socks4 reply: {resp.hex() if resp else 'empty'}"
-              ss = ssl.create_default_context()
-              ss.check_hostname = False
-              ss.verify_mode = ssl.CERT_NONE
-              ss = ss.wrap_socket(s, server_hostname=target_host)
-              ss.sendall(f"GET / HTTP/1.1\r\nHost: {target_host}\r\nConnection: close\r\n\r\n".encode())
-              data = b""
-              try:
-                  while True:
-                      c = ss.recv(8192)
-                      if not c: break
-                      data += c
-                      if len(data) > 100000: break
-              except Exception:
-                  pass
-              return data, "socks4 ok"
+          def fetch(url, timeout=20):
+              req = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+              return urllib.request.urlopen(req, timeout=timeout).read().decode(errors="replace")
 
           print("=" * 60)
-          print("RUNNER OWN EXIT IP (for reference):")
+          print("RUNNER OWN EXIT IP:")
           try:
-              import urllib.request
-              print(urllib.request.urlopen("https://ipapi.co/json/", timeout=15).read().decode()[:250])
+              print(fetch("https://ipapi.co/json/")[:250])
           except Exception as e:
               print("failed:", e)
 
+          # ---- gather SA candidates from multiple sources ----
+          cands = {}
+
+          def add(host, port, proto, src):
+              key = (host, str(port), proto)
+              if key not in cands:
+                  cands[key] = src
+
+          try:
+              d = json.loads(fetch("https://proxylist.geonode.com/api/proxy-list?limit=50&page=1&sort_by=lastChecked&sort_type=desc&country=SA"))
+              for it in d.get("data", []):
+                  for p in it.get("protocols", []):
+                      add(it["ip"], it["port"], p, f"geonode/{p}")
+          except Exception as e:
+              print("geonode fetch failed:", e)
+
+          try:
+              raw = fetch("https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt")
+              for line in raw.splitlines():
+                  if not line or line.startswith("#"):
+                      continue
+                  try:
+                      hp, meta = line.split(" ", 1)
+                      if "SA" in meta.upper():
+                          h, p = hp.rsplit(":", 1)
+                          add(h, p, "http", "roosterkid")
+                  except Exception:
+                      pass
+          except Exception as e:
+              print("roosterkid fetch failed:", e)
+
+          try:
+              raw = fetch("https://api.proxyscrape.com/v2/?request=displayproxies&country=SA&protocol=http&timeout=10000")
+              for line in raw.splitlines():
+                  line = line.strip()
+                  if line and ":" in line:
+                      h, p = line.rsplit(":", 1)
+                      add(h, p, "http", "proxyscrape")
+          except Exception as e:
+              print("proxyscrape fetch failed:", e)
+
+          # known one
+          add("80.253.185.197", 1080, "socks4", "known")
+
           print("=" * 60)
-          for h, p in HTTP_PROXIES:
-              print(f"\n--- HTTP CONNECT {h}:{p} ---")
+          print(f"CANDIDATES: {len(cands)}")
+          for (h, p, proto), src in cands.items():
+              print(f"  {proto} {h}:{p} ({src})")
+
+          def tcp_probe(host, port, timeout=10):
               try:
-                  for k, v in test_http(h, p).items():
-                      print(f"{k}: {v}")
-                  data, status = http_via_connect(h, p, IPAPI, 443)
-                  if data and (b'Saudi Arabia' in data or b'"country_code":"SA"' in data):
-                      print(f"*** SA EXIT CONFIRMED via {h}:{p} — testing {TARGET} ...")
-                      tdata, tstatus = http_via_connect(h, p, TARGET, 443, timeout=30)
-                      print(f"trasol connect: {tstatus}")
+                  s = socket.create_connection((host, int(port)), timeout=timeout)
+                  s.close()
+                  return "TCP-OPEN"
+              except Exception as e:
+                  return f"TCP-{type(e).__name__}"
+
+          def http_get_via_proxy(host, port, target_host, target_port, tls, timeout=15):
+              try:
+                  s = socket.create_connection((host, int(port)), timeout=timeout)
+                  s.settimeout(timeout)
+                  if tls:
+                      s.sendall(f"CONNECT {target_host}:{target_port} HTTP/1.1\r\nHost: {target_host}:{target_port}\r\n\r\n".encode())
+                      resp = b""
+                      while b"\r\n\r\n" not in resp:
+                          c = s.recv(4096)
+                          if not c: break
+                          resp += c
+                      status = resp.split(b"\r\n\r\n")[0].decode(errors="replace").split("\r\n")[0]
+                      if " 200" not in status:
+                          s.close()
+                          return None, f"CONNECT: {status}"
+                      ctx = ssl.create_default_context()
+                      ctx.check_hostname = False
+                      ctx.verify_mode = ssl.CERT_NONE
+                      s = ctx.wrap_socket(s, server_hostname=target_host)
+                      s.sendall(f"GET / HTTP/1.1\r\nHost: {target_host}\r\nConnection: close\r\n\r\n".encode())
+                  else:
+                      req = f"GET http://{target_host}:{target_port}/ HTTP/1.1\r\nHost: {target_host}\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n"
+                      s.sendall(req.encode())
+                  data = b""
+                  while True:
+                      try:
+                          c = s.recv(8192)
+                      except Exception:
+                          break
+                      if not c: break
+                      data += c
+                      if len(data) > 100000: break
+                  s.close()
+                  return data, "ok"
+              except Exception as e:
+                  return None, f"{type(e).__name__}: {e}"
+
+          results = []
+          for (h, p, proto), src in cands.items():
+              print(f"\n--- {proto} {h}:{p} ({src}) ---")
+              tp = tcp_probe(h, p)
+              print(f"tcp: {tp}")
+              if tp != "TCP-OPEN":
+                  results.append((h, p, proto, "dead/tcp-filtered"))
+                  continue
+              if proto == "socks4":
+                  try:
+                      s = socket.create_connection((h, int(p)), timeout=15)
+                      s.settimeout(15)
+                      s.sendall(struct.pack("!BBH", 4, 1, 443) + socket.inet_aton(socket.gethostbyname(IPAPI)) + b"\x00")
+                      r = s.recv(8)
+                      print(f"socks4 reply: {r.hex() if r else 'empty'}")
+                  except Exception as e:
+                      print("socks4 error:", e)
+                  results.append((h, p, proto, "socks4-tested"))
+                  continue
+              data, status = http_get_via_proxy(h, p, IPAPI, 443, tls=True)
+              print(f"connect443: {status}")
+              exit_sa = False
+              if data:
+                  body = data.split(b"\r\n\r\n", 1)[-1]
+                  print("exit:", body[:200].decode(errors="replace"))
+                  if b'Saudi Arabia' in data or b'"country_code":"SA"' in data:
+                      exit_sa = True
+                      results.append((h, p, proto, "SA-EXIT ✓"))
+                      print(f"*** SA EXIT — testing {TARGET}")
+                      tdata, tstatus = http_get_via_proxy(h, p, TARGET, 443, tls=True, timeout=30)
+                      print(f"trasol: {tstatus}")
                       if tdata:
                           print(f"trasol bytes: {len(tdata)}")
-                          print(tdata[:600].decode(errors="replace"))
-                      else:
-                          print("trasol: no data")
-                  else:
-                      print(f"no SA exit via {h}:{p}")
-              except Exception as e:
-                  print(f"ERROR: {type(e).__name__}: {e}")
+                          print(tdata[:500].decode(errors="replace"))
+              if not exit_sa:
+                  results.append((h, p, proto, f"no-sa-exit ({status})"))
+                  data2, status2 = http_get_via_proxy(h, p, IPAPI, 80, tls=False)
+                  print(f"plain80: {status2}")
+                  if data2:
+                      body = data2.split(b"\r\n\r\n", 1)[-1]
+                      print("plain exit:", body[:200].decode(errors="replace"))
+                      if b'Saudi Arabia' in data2:
+                          print("*** SA EXIT via plain-80! ***")
+                          results[-1] = (h, p, proto, "SA-EXIT-PLAIN80 ✓")
 
           print("=" * 60)
-          for h, p in SOCKS4_PROXIES:
-              print(f"\n--- SOCKS4 {h}:{p} ---")
-              try:
-                  data, status = socks4_connect(h, p, IPAPI, 443)
-                  print(f"status: {status}")
-                  if data:
-                      body = data.split(b"\r\n\r\n", 1)[-1].decode(errors="replace")
-                      print("exit_ip_check:", body[:250])
-              except Exception as e:
-                  print(f"ERROR: {type(e).__name__}: {e}")
-
-          print("=" * 60)
+          print("SUMMARY:")
+          for r in results:
+              print(r)
           print("DONE")
           PYEOF

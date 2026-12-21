@@ -1,0 +1,149 @@
+name: test-proxy
+
+on:
+  push:
+    paths: ['.github/workflows/test-proxy.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Test Saudi proxies (exit IP + trasol reachability)
+        run: |
+          python3 << 'PYEOF'
+          import socket, ssl, struct
+
+          TARGET = "trasol.moia.gov.sa"
+          IPAPI = "ipapi.co"
+
+          HTTP_PROXIES = [
+              ("168.149.86.10", 8080),
+              ("93.112.148.204", 8080),
+              ("93.112.221.198", 8080),
+          ]
+          SOCKS4_PROXIES = [
+              ("80.253.185.197", 1080),
+          ]
+
+          def http_via_connect(host, port, target_host, target_port, timeout=20):
+              s = socket.create_connection((host, port), timeout=timeout)
+              s.settimeout(timeout)
+              s.sendall(f"CONNECT {target_host}:{target_port} HTTP/1.1\r\nHost: {target_host}:{target_port}\r\n\r\n".encode())
+              resp = b""
+              while b"\r\n\r\n" not in resp:
+                  chunk = s.recv(4096)
+                  if not chunk:
+                      break
+                  resp += chunk
+              head = resp.split(b"\r\n\r\n")[0].decode(errors="replace")
+              status = head.split("\r\n")[0]
+              if " 200" not in status:
+                  try: s.close()
+                  except Exception: pass
+                  return None, status
+              ctx = ssl.create_default_context()
+              ctx.check_hostname = False
+              ctx.verify_mode = ssl.CERT_NONE
+              try:
+                  ss = ctx.wrap_socket(s, server_hostname=target_host)
+              except Exception as e:
+                  try: s.close()
+                  except Exception: pass
+                  return None, f"TLS fail: {e}"
+              ss.sendall(f"GET / HTTP/1.1\r\nHost: {target_host}\r\nUser-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)\r\nConnection: close\r\n\r\n".encode())
+              data = b""
+              try:
+                  while True:
+                      chunk = ss.recv(8192)
+                      if not chunk: break
+                      data += chunk
+                      if len(data) > 200000: break
+              except Exception:
+                  pass
+              return data, status
+
+          def test_http(host, port):
+              r = {}
+              data, status = http_via_connect(host, port, IPAPI, 443)
+              r["connect_status"] = status
+              if data:
+                  body = data.split(b"\r\n\r\n", 1)[-1].decode(errors="replace")
+                  r["exit_ip_check"] = body[:250]
+                  if b'Saudi Arabia' in data or b'"country_code":"SA"' in data:
+                      r["exit_country"] = "SA"
+                  else:
+                      r["exit_country"] = "NOT-SA?"
+              return r
+
+          def socks4_connect(host, port, target_host, target_port, timeout=15):
+              s = socket.create_connection((host, port), timeout=timeout)
+              s.settimeout(timeout)
+              ip = socket.inet_aton(socket.gethostbyname(target_host))
+              s.sendall(struct.pack("!BBH", 4, 1, target_port) + ip + b"\x00")
+              resp = s.recv(8)
+              if len(resp) < 8 or resp[1] != 0x5A:
+                  try: s.close()
+                  except Exception: pass
+                  return None, f"socks4 reply: {resp.hex() if resp else 'empty'}"
+              ss = ssl.create_default_context()
+              ss.check_hostname = False
+              ss.verify_mode = ssl.CERT_NONE
+              ss = ss.wrap_socket(s, server_hostname=target_host)
+              ss.sendall(f"GET / HTTP/1.1\r\nHost: {target_host}\r\nConnection: close\r\n\r\n".encode())
+              data = b""
+              try:
+                  while True:
+                      c = ss.recv(8192)
+                      if not c: break
+                      data += c
+                      if len(data) > 100000: break
+              except Exception:
+                  pass
+              return data, "socks4 ok"
+
+          print("=" * 60)
+          print("RUNNER OWN EXIT IP (for reference):")
+          try:
+              import urllib.request
+              print(urllib.request.urlopen("https://ipapi.co/json/", timeout=15).read().decode()[:250])
+          except Exception as e:
+              print("failed:", e)
+
+          print("=" * 60)
+          for h, p in HTTP_PROXIES:
+              print(f"\n--- HTTP CONNECT {h}:{p} ---")
+              try:
+                  for k, v in test_http(h, p).items():
+                      print(f"{k}: {v}")
+                  data, status = http_via_connect(h, p, IPAPI, 443)
+                  if data and (b'Saudi Arabia' in data or b'"country_code":"SA"' in data):
+                      print(f"*** SA EXIT CONFIRMED via {h}:{p} — testing {TARGET} ...")
+                      tdata, tstatus = http_via_connect(h, p, TARGET, 443, timeout=30)
+                      print(f"trasol connect: {tstatus}")
+                      if tdata:
+                          print(f"trasol bytes: {len(tdata)}")
+                          print(tdata[:600].decode(errors="replace"))
+                      else:
+                          print("trasol: no data")
+                  else:
+                      print(f"no SA exit via {h}:{p}")
+              except Exception as e:
+                  print(f"ERROR: {type(e).__name__}: {e}")
+
+          print("=" * 60)
+          for h, p in SOCKS4_PROXIES:
+              print(f"\n--- SOCKS4 {h}:{p} ---")
+              try:
+                  data, status = socks4_connect(h, p, IPAPI, 443)
+                  print(f"status: {status}")
+                  if data:
+                      body = data.split(b"\r\n\r\n", 1)[-1].decode(errors="replace")
+                      print("exit_ip_check:", body[:250])
+              except Exception as e:
+                  print(f"ERROR: {type(e).__name__}: {e}")
+
+          print("=" * 60)
+          print("DONE")
+          PYEOF

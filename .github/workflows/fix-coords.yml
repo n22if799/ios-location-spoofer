@@ -1,0 +1,34 @@
+name: fix-coords
+
+on:
+  push:
+    paths: ['.github/workflows/fix-coords.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply jitter-aware coord-confirmation fix
+        run: |
+          BEFORE=$(grep -c "expectedLat: converted" App/MapHomeView.swift || true)
+          sed -i 's/expectedLat: converted\.latitude, expectedLon: converted\.longitude/expectedLat: jitterLat, expectedLon: jitterLon/g' App/MapHomeView.swift
+          AFTER=$(grep -c "expectedLat: jitterLat" App/MapHomeView.swift || true)
+          echo "replaced occurrences: $BEFORE -> $AFTER"
+          grep -n "expectedLat: jitterLat" App/MapHomeView.swift
+          if ! grep -q "expectedLat: jitterLat" App/MapHomeView.swift; then
+            echo "::error no replacement happened"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          git commit -m "Fix coord confirmation: pass jittered expected coords"
+          git push origin main

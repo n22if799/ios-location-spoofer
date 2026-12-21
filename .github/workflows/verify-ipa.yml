@@ -27,13 +27,21 @@ jobs:
           with zipfile.ZipFile("app.ipa") as z:
               z.extractall(d)
 
-          # locate .app
+          # locate .app directory
           app = None
           for root, dirs, files in os.walk(d):
-              for f in files:
-                  if f.endswith(".app") and os.path.isdir(os.path.join(root, f)):
-                      app = os.path.join(root, f)
+              for name in dirs:
+                  if name.endswith(".app"):
+                      app = os.path.join(root, name)
           print(f"\nAPP BUNDLE: {app}")
+          if app is None:
+              print("*** NO .app FOUND IN IPA — listing top levels:")
+              for root, dirs, files in os.walk(d):
+                  depth = root[len(d):].count(os.sep)
+                  if depth < 3:
+                      print(f"  {root} | dirs: {dirs} | files: {files[:10]}")
+              raise SystemExit(1)
+
           print("\nBUNDLE TREE:")
           for root, dirs, files in os.walk(app):
               rel = os.path.relpath(root, app)
@@ -53,12 +61,12 @@ jobs:
           for k in ["CFBundleDisplayName", "CFBundleName", "CFBundleIdentifier", "CFBundleShortVersionString"]:
               print(f"  {k}: {ip.get(k)}")
 
-          # find appex
+          # find appex directory
           appex = None
           for root, dirs, files in os.walk(app):
-              for f in files:
-                  if f.endswith(".appex"):
-                      appex = os.path.join(root, f)
+              for name in dirs:
+                  if name.endswith(".appex"):
+                      appex = os.path.join(root, name)
           print(f"\nTUNNEL EXTENSION: {appex}")
           if appex:
               xip = load_plist(os.path.join(appex, "Info.plist"))
@@ -74,9 +82,8 @@ jobs:
 
           appbin = os.path.join(app, ip.get("CFBundleExecutable", "location-spoofer"))
           if not os.path.exists(appbin):
-              # fallback: first Mach-O in .app root
               for f in os.listdir(app):
-                  if not f.endswith((".plist", ".lproj")):
+                  if not f.endswith((".plist", ".lproj", ".appex")):
                       appbin = os.path.join(app, f); break
           print(f"\nAPP BINARY: {appbin} ({os.path.getsize(appbin)} bytes)")
 
@@ -97,7 +104,6 @@ jobs:
               print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
               if not ok: missing_app.append(c)
 
-          # CA base64 cert blob: look for X.509 DER base64 signature inside binary
           has_cert_blob = any(line.startswith("MI") and len(line) > 800 for line in s.splitlines())
           print(f"  [{'FOUND' if has_cert_blob else 'MISSING'}]  embedded CA certificate base64 blob")
 
@@ -117,11 +123,10 @@ jobs:
                   ok = c in s2
                   print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
                   if not ok: missing_tunnel.append(c)
-              # upstream wiring marker: proxy.ConnectDial exists as symbol-ish string
               for c in ["CONNECT", "upstream"]:
                   print(f"  [{'FOUND' if c in s2 else 'MISSING'}]  {c}")
 
-          print("\n=" * 50)
+          print("\n" + "=" * 50)
           print(f"SUMMARY: missing in app: {missing_app or 'NONE'}")
           print(f"SUMMARY: missing in tunnel: {missing_tunnel or 'NONE'}")
           if appex is None or missing_app or missing_tunnel:

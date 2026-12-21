@@ -1,0 +1,195 @@
+name: patch-coords-http
+
+on:
+  push:
+    paths: ['.github/workflows/patch-coords-http.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply /coords endpoint + TCP-first confirmation
+        run: |
+          python3 << 'PYEOF'
+          import sys
+
+          def patch(path, old, new, expected=1):
+              with open(path, encoding="utf-8") as f:
+                  text = f.read()
+              n = text.count(old)
+              if n != expected:
+                  print(f"FAIL: {path}: expected {expected} occurrence(s), found {n} for:\n{old[:120]}")
+                  sys.exit(1)
+              text = text.replace(old, new)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
+              print(f"patched {path}: 1 replacement")
+
+          # ---- 1) Go: /coords endpoint on the loopback server ----
+          go_old = "\tsrv := &http.Server{\n\t\tAddr:    \"127.0.0.1:8888\",\n\t\tHandler: proxy,\n\t}"
+          go_new = "\t// /coords on 127.0.0.1:8888: direct TCP endpoint reporting the current spoof\n\t// state, so the app can confirm coordinates without relying on IPC\n\t// (sendProviderMessage can fail when the App Group entitlement is missing).\n\tsrv := &http.Server{\n\t\tAddr: \"127.0.0.1:8888\",\n\t\tHandler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {\n\t\t\tif r.URL.Path == \"/coords\" {\n\t\t\t\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t\t\t\tfmt.Fprintf(w, `{:"lat":%.9f,"lon":%.9f,"enabled":%t}`.replace("{:", ""), spoofLat, spoofLon, spoofingEnabled)\n\t\t\t\treturn\n\t\t\t}\n\t\t\tproxy.ServeHTTP(w, r)\n\t\t}),\n\t}"
+          patch("GoSpoofer/main.go", go_old, go_new)
+
+          # ---- 2) Swift: TCP-first confirmCoordsReady ----
+          old_confirm = r'''    private func confirmCoordsReady(expectedLat: Double, expectedLon: Double, timeout: TimeInterval, completion: @escaping (Bool) -> Void) {
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
+        DiagLog.add("[confirm] Starting expected=(\(String(format: "%.6f", expectedLat)), \(String(format: "%.6f", expectedLon))) timeout \(Int(timeout))s)")
+
+        var attemptCount = 0
+        func attempt() {
+            attemptCount += 1
+            let myAttempt = attemptCount
+            queryGoCoordsViaIPC { result in
+                if let r = result {
+                    let dLat = abs(r.lat - expectedLat)
+                    let dLon = abs(r.lon - expectedLon)
+                    if dLat < 1e-5 && dLon < 1e-5 {
+                        let elapsed = Date().timeIntervalSince(started)
+                        DiagLog.add("[confirm] Attempt \(myAttempt) matched Go=(\(String(format: "%.6f", r.lat)), \(String(format: "%.6f", r.lon))) enabled=\(r.enabled) (\(String(format: "%.2f", elapsed))s)")
+                        completion(true)
+                        return
+                    }
+                    DiagLog.add("[confirm] Attempt \(myAttempt) mismatch Go=(\(String(format: "%.6f", r.lat)), \(String(format: "%.6f", r.lon))) dLat=\(String(format: "%.6f", dLat)) dLon=\(String(format: "%.6f", dLon)), retry in 0.3s")
+                } else {
+                    DiagLog.add("[confirm] Attempt \(myAttempt) IPC failed, retry in 0.3s")
+                }
+                if Date() < deadline {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { attempt() }
+                } else {
+                    let elapsed = Date().timeIntervalSince(started)
+                    DiagLog.add("[confirm] Attempt \(myAttempt) timed out, coord confirmation gave up (\(String(format: "%.2f", elapsed))s))")
+                    completion(false)
+                }
+            }
+        }
+        attempt()
+    }'''
+
+          new_confirm = r'''    private func confirmCoordsReady(expectedLat: Double, expectedLon: Double, timeout: TimeInterval, completion: @escaping (Bool, String?) -> Void) {
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
+        DiagLog.add("[confirm] Starting expected=(\(String(format: "%.6f", expectedLat)), \(String(format: "%.6f", expectedLon))) timeout \(Int(timeout))s)")
+
+        var attemptCount = 0
+        var lastTCPConnected = false
+        var lastTCPEnabled: Bool? = nil
+
+        func checkResult(_ result: (lat: Double, lon: Double, enabled: Bool)?, source: String, myAttempt: Int) {
+            if let r = result {
+                let dLat = abs(r.lat - expectedLat)
+                let dLon = abs(r.lon - expectedLon)
+                if dLat < 1e-5 && dLon < 1e-5 {
+                    let elapsed = Date().timeIntervalSince(started)
+                    DiagLog.add("[confirm] Attempt \(myAttempt) matched via \(source) Go=(\(String(format: "%.6f", r.lat)), \(String(format: "%.6f", r.lon))) enabled=\(r.enabled) (\(String(format: "%.2f", elapsed))s)")
+                    completion(true, nil)
+                    return
+                }
+                DiagLog.add("[confirm] Attempt \(myAttempt) mismatch via \(source) Go=(\(String(format: "%.6f", r.lat)), \(String(format: "%.6f", r.lon))) enabled=\(r.enabled) dLat=\(String(format: "%.6f", dLat)) dLon=\(String(format: "%.6f", dLon))")
+            } else {
+                DiagLog.add("[confirm] Attempt \(myAttempt) \(source) query failed, retry in 0.3s")
+            }
+            if Date() < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { attempt() }
+            } else {
+                let elapsed = Date().timeIntervalSince(started)
+                DiagLog.add("[confirm] Attempt \(myAttempt) timed out, coord confirmation gave up (\(String(format: "%.2f", elapsed))s)")
+                let reason: String
+                if !lastTCPConnected {
+                    reason = "Could not query the Go proxy over TCP. Please retry; if it persists, send the Flow Logs."
+                } else if lastTCPEnabled == false {
+                    reason = "The tunnel is running WITHOUT coordinates (spoofing disabled) — the tunnel cannot read the shared App Group data. Re-sign and install keeping the App Group entitlement for both the app and the tunnel."
+                } else {
+                    reason = "Coordinate confirmation timed out. Please retry."
+                }
+                completion(false, reason)
+            }
+        }
+
+        func attempt() {
+            attemptCount += 1
+            let myAttempt = attemptCount
+            // 首选 HTTP /coords 直连(不依赖 IPC),IPC 仅作回退。
+            queryGoCoordsViaTCP { tcp in
+                if let r = tcp {
+                    lastTCPConnected = true
+                    lastTCPEnabled = r.enabled
+                    checkResult((lat: r.lat, lon: r.lon, enabled: r.enabled), source: "TCP", myAttempt: myAttempt)
+                } else {
+                    queryGoCoordsViaIPC { result in
+                        checkResult(result, source: "IPC", myAttempt: myAttempt)
+                    }
+                }
+            }
+        }
+        attempt()
+    }'''
+          patch("App/MapHomeView.swift", old_confirm, new_confirm)
+
+          # ---- 3) Swift: insert queryGoCoordsViaTCP before the restart-tutorial comment ----
+          anchor = '''    /// 弹"重启定位服务"教学前,确认 Go 已加载新坐标——根治 App Group UserDefaults 跨进程同步竞态。'''
+          tcp_fn = r'''    /// استعلام إحداثيات Go عبر HTTP مباشر على 127.0.0.1:8888/coords — لا يعتمد على IPC إطلاقًا.
+    /// 127.0.0.1 مستثنى من قائمة البروكسي في إعدادات النفق، فالطلب يصل لسيرفر Go مباشرة.
+    private func queryGoCoordsViaTCP(completion: @escaping ((lat: Double, lon: Double, enabled: Bool)?) -> Void) {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
+        request.timeoutInterval = 2
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            DispatchQueue.main.async {
+                guard error == nil, let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let lat = obj["lat"] as? Double,
+                      let lon = obj["lon"] as? Double,
+                      let enabled = obj["enabled"] as? Bool else {
+                    completion(nil)
+                    return
+                }
+                completion((lat: lat, lon: lon, enabled: enabled))
+            }
+        }.resume()
+    }
+
+'''
+          patch("App/MapHomeView.swift", anchor, tcp_fn + anchor)
+
+          # ---- 4) call sites: { matched in -> { matched, reason in } ----
+          with open("App/MapHomeView.swift", encoding="utf-8") as f:
+              text = f.read()
+          n = text.count("timeout: 15) { matched in")
+          if n != 2:
+              print(f"FAIL: expected 2 matched-in call sites, found {n}")
+              sys.exit(1)
+          text = text.replace("timeout: 15) { matched in", "timeout: 15) { matched, reason in")
+          n = text.count('completion(false, "Go proxy ready but coord confirmation timed out, please retry")')
+          if n != 1:
+              print(f"FAIL: expected 1 cold-start failure line, found {n}")
+              sys.exit(1)
+          text = text.replace(
+              'completion(false, "Go proxy ready but coord confirmation timed out, please retry")',
+              'completion(false, reason ?? "Go proxy ready but coord confirmation timed out, please retry")')
+          n = text.count('spoofingState = .failed(reason: "Coordinate confirmation timed out. Please retry.")')
+          if n != 1:
+              print(f"FAIL: expected 1 hot-restart failure line, found {n}")
+              sys.exit(1)
+          text = text.replace(
+              'spoofingState = .failed(reason: "Coordinate confirmation timed out. Please retry.")',
+              'spoofingState = .failed(reason: reason ?? "Coordinate confirmation timed out. Please retry.")')
+          with open("App/MapHomeView.swift", "w", encoding="utf-8") as f:
+              f.write(text)
+          print("patched App/MapHomeView.swift: call sites + failure reasons")
+          print("ALL PATCHES OK")
+          PYEOF
+          grep -n "/coords" GoSpoofer/main.go | head -5
+          grep -n "queryGoCoordsViaTCP" App/MapHomeView.swift | head -5
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add GoSpoofer/main.go App/MapHomeView.swift
+          git commit -m "Add HTTP /coords endpoint + TCP-first coordinate confirmation"
+          git push origin main

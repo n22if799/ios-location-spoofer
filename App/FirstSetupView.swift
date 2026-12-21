@@ -95,13 +95,19 @@ struct FirstSetupView: View {
     }
 
     /// يفتح تطبيق الإعدادات: يحاول رابطًا عميقًا لصفحة محددة، وإلا فبإعدادات التطبيق.
+    /// يستخدم صيغة completionHandler لأن صيغة open(:) المتزامنة أصبحت async في SDK الجديد.
     private func openSystemSettings(path: String?) {
-        var deepOpened = false
-        if let path = path, let url = URL(string: "App-Prefs:\(path)") {
-            deepOpened = UIApplication.shared.open(url)
+        let fallback: (Bool) -> Void = { ok in
+            if !ok, let settings = URL(string: UIApplication.openSettingsURLString) {
+                DispatchQueue.main.async {
+                    UIApplication.shared.open(settings, options: [:], completionHandler: nil)
+                }
+            }
         }
-        if !deepOpened, let settings = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(settings)
+        if let path = path, let url = URL(string: "App-Prefs:\(path)") {
+            UIApplication.shared.open(url, options: [:], completionHandler: fallback)
+        } else if let settings = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(settings, options: [:], completionHandler: nil)
         }
     }
 

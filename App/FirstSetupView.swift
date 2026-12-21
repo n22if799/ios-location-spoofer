@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 import NetworkExtension
 
 /// 首次配置的 3 步(对外仍是 3 步,证书内部拆成"下载"和"安装"两屏)
 enum SetupStep: Int, CaseIterable {
     case welcome = 0  // 欢迎页
     case vpn = 1      // 步骤 1:VPN 权限
-    case cert = 2     // 步骤 2a:分享证书描述文件
+    case cert = 2     // 步骤 2a:下载证书(唤起 Safari)
     case install = 3  // 步骤 2b:安装描述文件
     case trust = 4    // 步骤 3:证书信任
     case done = 5     // 完成页
@@ -77,15 +78,30 @@ struct FirstSetupView: View {
         }
         .alert("Confirm Profile Installed", isPresented: $showInstallConfirm) {
             Button("I've Installed It") { currentStep = .trust }
-            Button("Install", role: .cancel) { }
+            Button("Open Settings", role: .cancel) {
+                openSystemSettings(path: "General&path=VPNAndDeviceManagement")
+            }
         } message: {
-            Text("Please confirm you have installed the profile in Settings > General > VPN & Device Management. If not, go to Settings to complete the installation first, then come back and confirm.")
+            Text("If you already saved the profile to Files, finish installing it in Settings > General > VPN & Device Management. The Open Settings button takes you straight there — tap the downloaded profile and confirm Install.")
         }
         .alert("Confirm Certificate Trusted", isPresented: $showTrustConfirm) {
             Button("I've Trusted It") { confirmTrust() }
-            Button("Settings", role: .cancel) { }
+            Button("Open Settings", role: .cancel) {
+                openSystemSettings(path: "General&path=About")
+            }
         } message: {
-            Text("Please confirm you have enabled the switch for Location Spoofer CA in Settings > General > About > Certificate Trust Settings. If not, go to Settings to complete it, then come back and confirm.")
+            Text("Please enable the switch for Location Spoofer CA in Settings > General > About > Certificate Trust Settings. The Open Settings button takes you to About — scroll down to Certificate Trust Settings, enable it, then come back and confirm.")
+        }
+    }
+
+    /// يفتح تطبيق الإعدادات: يحاول رابطًا عميقًا لصفحة محددة، وإلا فبإعدادات التطبيق.
+    private func openSystemSettings(path: String?) {
+        var deepOpened = false
+        if let path = path, let url = URL(string: "App-Prefs:\(path)") {
+            deepOpened = UIApplication.shared.open(url)
+        }
+        if !deepOpened, let settings = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(settings)
         }
     }
 

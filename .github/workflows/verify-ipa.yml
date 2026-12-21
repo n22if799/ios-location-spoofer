@@ -44,9 +44,10 @@ jobs:
                   return {"ERROR": str(e)}
 
           ip = load_plist(os.path.join(app, "Info.plist"))
-          print("\nAPP Info.plist:")
-          for k in ["CFBundleDisplayName", "CFBundleName", "CFBundleIdentifier", "CFBundleShortVersionString"]:
-              print(f"  {k}: {ip.get(k)}")
+          print("\nAPP Info.plist (full dump):")
+          for k in sorted(ip.keys()):
+              print(f"  {k} = {ip[k]}")
+          print(f"\nUILaunchScreen present: {'UILaunchScreen' in ip}")
 
           appex = None
           for root, dirs, files in os.walk(app):
@@ -58,8 +59,6 @@ jobs:
               xip = load_plist(os.path.join(appex, "Info.plist"))
               print(f"  CFBundleIdentifier: {xip.get('CFBundleIdentifier')}")
               print(f"  NSExtensionPointIdentifier: {xip.get('NSExtension', {}).get('NSExtensionPointIdentifier')}")
-          else:
-              print("  *** MISSING ***")
 
           def strings_of(path):
               return subprocess.run(["strings", path], capture_output=True, text=True).stdout
@@ -68,20 +67,6 @@ jobs:
           s = strings_of(appbin)
           print(f"\nAPP BINARY: {appbin} ({os.path.getsize(appbin)} bytes)")
 
-          # diagnostics: dump all strings containing Save / Test
-          print("\nDIAG — app-binary strings containing 'Save':")
-          for line in s.splitlines():
-              if "Save" in line and len(line) < 120:
-                  print(f"    {line!r}")
-          print("\nDIAG — app-binary strings containing 'Test':")
-          for line in s.splitlines():
-              if "Test" in line and len(line) < 120:
-                  print(f"    {line!r}")
-          print("\nDIAG — app-binary strings containing '&':")
-          for line in s.splitlines():
-              if "&" in line and len(line) < 120:
-                  print(f"    {line!r}")
-
           checks_app = [
               "Save to Files",
               "Run MITM Test",
@@ -89,6 +74,7 @@ jobs:
               "Or enter exact coordinates",
               "LOCATIONSPOOFER_CA_Certificate",
               "Certificate Trust",
+              "Open Settings",
           ]
           print("\nAPP BINARY STRING CHECKS:")
           missing_app = []
@@ -96,9 +82,6 @@ jobs:
               ok = c in s
               print(f"  [{'FOUND' if ok else 'MISSING'}]  {c}")
               if not ok: missing_app.append(c)
-
-          proxy_btn = ("Test & Save" in s) or ("Test \u0026 Save" in s) or ("&Save" in s) or ("Test &" in s)
-          print(f"  [{'FOUND' if proxy_btn else 'CHECK-DIAG'}]  Test & Save (any variant — see DIAG above)")
 
           has_cert_blob = any(line.startswith("MI") and len(line) > 800 for line in s.splitlines())
           print(f"  [{'FOUND' if has_cert_blob else 'MISSING'}]  embedded CA certificate base64 blob")
@@ -121,7 +104,7 @@ jobs:
           print("\n" + "=" * 50)
           print(f"SUMMARY: missing in app: {missing_app or 'NONE'}")
           print(f"SUMMARY: missing in tunnel: {missing_tunnel or 'NONE'}")
-          if appex is None or missing_app or missing_tunnel:
+          if appex is None or missing_app or missing_tunnel or "UILaunchScreen" not in ip:
               print("RESULT: FAIL")
               raise SystemExit(1)
           print("RESULT: ALL CORE FEATURES PRESENT IN SHIPPED IPA")

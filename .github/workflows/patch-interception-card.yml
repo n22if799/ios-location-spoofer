@@ -1,0 +1,113 @@
+name: patch-interception-card
+
+on:
+  push:
+    paths: ['.github/workflows/patch-interception-card.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add interception status card to MapHomeView
+        run: |
+          python3 << 'PYEOF'
+          import sys
+
+          path = "App/MapHomeView.swift"
+
+          def patch(old, new, expected=1):
+              with open(path, encoding="utf-8") as f:
+                  text = f.read()
+              n = text.count(old)
+              if n != expected:
+                  print(f"FAIL: expected {expected} occurrence(s), found {n} for:\n{old[:120]}")
+                  sys.exit(1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text.replace(old, new))
+              print("patched OK")
+
+          # 1) @State vars for the card
+          patch(
+              "    @State private var showRestartPhoneGuide = false\n",
+              "    @State private var showRestartPhoneGuide = false\n    @State private var interceptionRetesting = false\n    @State private var interceptionTick = 0\n"
+          )
+
+          # 2) card view + retest func, inserted before the bottom-card comment
+          anchor = "    // 底部卡片:搜索栏 + 输入联想 + 状态信息 + 主操作。\n"
+          card = '''    // بطاقة حالة الاعتراض: آخر نتيجة MITM + حالة الثقة، مع إعادة فحص وقفزة لإعدادات الثقة.
+    private var interceptionCard: some View {
+        let snapshot = InterceptionStatus.current
+        return HStack(spacing: 12) {
+            Image(systemName: snapshot.state.iconName)
+                .font(.title3)
+                .foregroundColor(snapshot.state.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(snapshot.state.title)
+                    .font(.footnote)
+                    .fontWeight(.semibold)
+                Text(snapshot.state.subtitle(rootSummary: snapshot.rootSummary)
+                     + (snapshot.relativeTime.isEmpty ? "" : " · \\(snapshot.relativeTime)"))
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .lineLimit(3)
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Button(action: retestInterception) {
+                    Image(systemName: interceptionRetesting ? "hourglass" : "arrow.clockwise")
+                        .font(.body)
+                        .frame(width: 34, height: 34)
+                        .background(Color.blue.opacity(0.12))
+                        .foregroundColor(.blue)
+                        .clipShape(Circle())
+                }
+                .disabled(interceptionRetesting)
+                Button(action: { InterceptionStatus.openTrustSettings() }) {
+                    Image(systemName: "gearshape")
+                        .font(.body)
+                        .frame(width: 34, height: 34)
+                        .background(Color.blue.opacity(0.12))
+                        .foregroundColor(.blue)
+                        .clipShape(Circle())
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color(UIColor.systemBackground).opacity(0.5))
+        .cornerRadius(12)
+        .padding(.horizontal, 12)
+    }
+
+    private func retestInterception() {
+        guard !interceptionRetesting else { return }
+        interceptionRetesting = true
+        DiagLog.add("[MITM card] retest requested from map card")
+        MitmTest.run { interceptionRetesting = false }
+    }
+
+'''
+          patch(anchor, card + anchor)
+
+          # 3) mount the card above the search bar in bottomCard
+          patch(
+              "    private var bottomCard: some View {\n        VStack(spacing: 12) {\n            searchBar\n",
+              "    private var bottomCard: some View {\n        VStack(spacing: 12) {\n            interceptionCard\n            searchBar\n"
+          )
+
+          print("ALL CARD PATCHES OK")
+          PYEOF
+          grep -n "interceptionCard" App/MapHomeView.swift | head -5
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          git commit -m "Map card: live interception and trust status with retest"
+          git push origin main

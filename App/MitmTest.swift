@@ -29,7 +29,8 @@ final class MitmTestDelegate: NSObject, URLSessionDataDelegate {
 
 enum MitmTest {
 
-    static func run() {
+    /// يشغّل الاختبار ويسجل النتيجة في InterceptionStatus ثم يستدعي completion على الخيط الرئيسي.
+    static func run(completion: (() -> Void)? = nil) {
         DiagLog.add("[MITM] ===== mitm test (gs-loc.apple.com via local proxy) =====")
         let delegate = MitmTestDelegate()
         let config = URLSessionConfiguration.ephemeral
@@ -49,23 +50,30 @@ enum MitmTest {
                 session.finishTasksAndInvalidate()
                 let root = delegate.rootSummary
                 let ours = root.lowercased().contains("location spoofer")
+                let state: InterceptionState
                 if let error = error {
                     if ours {
+                        state = .needsTrustSwitch
                         DiagLog.add("[MITM] ⚠️ interception ACTIVE (root: \(root)) but TLS trust FAILED — open Settings > General > About > Certificate Trust Settings, enable Location Spoofer CA, then retest")
                     } else {
+                        state = .notIntercepting
                         DiagLog.add("[MITM] ❌ NOT intercepting: the server presented the real Apple chain (root: \(root)) — either the proxy is not applied to gs-loc (VPN off / wrong scope), or iOS rejected our certificate (trustd pinning on iOS 26+ / 27)")
                     }
                     DiagLog.add("[MITM] error detail: \(error.localizedDescription)")
                     DiagLog.add("[MITM] ===== end =====")
-                    return
-                }
-                // TLS نجح بثقة النظام الافتراضية → الشهادة موثوقة
-                if ours {
-                    DiagLog.add("[MITM] ✅ MITM WORKS on this device: gs-loc.apple.com was intercepted with our CA (root: \(root)) and TLS trust passed — location spoofing should function")
                 } else {
-                    DiagLog.add("[MITM] ❌ TLS passed but the root is '\(root)' — the request reached the REAL Apple server: interception is not applied (VPN off, wrong Proxy Scope, or Apple rejects our CA)")
+                    // TLS نجح بثقة النظام الافتراضية → الشهادة موثوقة
+                    if ours {
+                        state = .trustedWorking
+                        DiagLog.add("[MITM] ✅ MITM WORKS on this device: gs-loc.apple.com was intercepted with our CA (root: \(root)) and TLS trust passed — location spoofing should function")
+                    } else {
+                        state = .notIntercepting
+                        DiagLog.add("[MITM] ❌ TLS passed but the root is '\(root)' — the request reached the REAL Apple server: interception is not applied (VPN off, wrong Proxy Scope, or Apple rejects our CA)")
+                    }
+                    DiagLog.add("[MITM] ===== end =====")
                 }
-                DiagLog.add("[MITM] ===== end =====")
+                InterceptionStatus.record(state, rootSummary: root)
+                completion?()
             }
         }.resume()
     }

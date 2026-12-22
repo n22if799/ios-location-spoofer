@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var upstreamProxy: String = LocationConfiguration.shared.upstreamProxy
     @State private var savedUpstreams: [String] = LocationConfiguration.shared.savedUpstreamProxies
     @State private var proxyTestResult: String = ""
+    @State private var goProbe: GoCoordsInfo? = nil
+    @State private var goProbeRefreshing = false
     @ObservedObject private var diagLog = DiagLog.shared
 
     var body: some View {
@@ -47,6 +49,39 @@ struct SettingsView: View {
                             Spacer()
                         }
                         .foregroundColor(showCopiedToast ? .green : .blue)
+                    }
+                }
+
+                // Go Proxy live status (TCP, no IPC) — يجعل مشاكل توقيع App Group مرئية بلا Flow Logs
+                Section(header: HStack {
+                        Text("Go Proxy (tunnel live status)")
+                        Spacer()
+                        Button(action: { refreshGoStatus() }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: goProbeRefreshing ? "hourglass" : "arrow.clockwise")
+                                Text("Refresh")
+                            }
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                        }
+                        .disabled(goProbeRefreshing)
+                    },
+                    footer: Text("Queries the tunnel's Go proxy directly over TCP (127.0.0.1:8888/coords) — no IPC involved. If it is reachable but spoofing shows DISABLED, the tunnel cannot read the shared coordinates: keep the App Group entitlement when re-signing.")) {
+                    if let info = goProbe {
+                        diagnosticRow(label: "Go proxy", value: info.reachable ? "Reachable ✓" : "Not reachable ✗")
+                        if info.reachable {
+                            diagnosticRow(label: "Spoofing in tunnel", value: info.enabled == true ? "Enabled ✓" : "DISABLED ✗")
+                            if let lat = info.lat, let lon = info.lon {
+                                diagnosticRow(label: "Tunnel coordinates", value: String(format: "%.5f, %.5f", lat, lon))
+                            }
+                        }
+                        Text(goDiagnosisText)
+                            .font(.caption)
+                            .foregroundColor(info.reachable && info.enabled == false ? .orange : .secondary)
+                    } else {
+                        Text("Press Refresh to query the tunnel's Go proxy over TCP. The VPN must be connected.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                     }
                 }
 
@@ -179,6 +214,12 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .onAppear {
+                // تحديث تلقائي عند الفتح لو الـ VPN متصل
+                if ContentView.vpnManager?.connection.status == .connected {
+                    refreshGoStatus()
+                }
+            }
             .alert("Confirm Reset App?", isPresented: $showResetConfirm) {
                 Button("Cancel", role: .cancel) { }
                 Button("Reset", role: .destructive) { resetApp() }
@@ -305,6 +346,53 @@ struct SettingsView: View {
         } catch {
             DiagLog.add("[Go Logs] sendProviderMessage error: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Go Proxy live status (TCP)
+
+    /// لقطة حالة سيرفر Go داخل النفق عبر نقطة /coords (TCP مباشر، بلا IPC).
+    struct GoCoordsInfo {
+        let reachable: Bool
+        let enabled: Bool?
+        let lat: Double?
+        let lon: Double?
+    }
+
+    private func refreshGoStatus() {
+        guard !goProbeRefreshing else { return }
+        goProbeRefreshing = true
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
+        request.timeoutInterval = 3
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            DispatchQueue.main.async {
+                goProbeRefreshing = false
+                guard error == nil, let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let enabled = obj["enabled"] as? Bool else {
+                    goProbe = GoCoordsInfo(reachable: false, enabled: nil, lat: nil, lon: nil)
+                    DiagLog.add("[Go card] TCP /coords unreachable")
+                    return
+                }
+                let info = GoCoordsInfo(reachable: true, enabled: enabled,
+                                        lat: obj["lat"] as? Double, lon: obj["lon"] as? Double)
+                goProbe = info
+                DiagLog.add("[Go card] TCP /coords: enabled=\(info.enabled) lat=\(String(format: "%.5f", info.lat ?? 0)) lon=\(String(format: "%.5f", info.lon ?? 0))")
+            }
+        }.resume()
+    }
+
+    private var goDiagnosisText: String {
+        guard let info = goProbe else { return "" }
+        if ContentView.vpnManager?.connection.status != .connected {
+            return "Connect the VPN first, then refresh — the Go proxy lives inside the tunnel process."
+        }
+        if !info.reachable {
+            return "⚠️ The Go proxy did not answer on 127.0.0.1:8888 while the VPN is connected — disconnect and reconnect the VPN, then refresh again."
+        }
+        if info.enabled == false {
+            return "⚠️ The tunnel is running WITHOUT coordinates: it cannot read the shared App Group data. The App Group entitlement was most likely stripped when signing — re-sign keeping the App Group for both the app and the tunnel, then set the location again."
+        }
+        return "✓ The tunnel holds active spoofing coordinates."
     }
 
     // MARK: - 沙特上游代理

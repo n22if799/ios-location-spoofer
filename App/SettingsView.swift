@@ -8,9 +8,13 @@ struct SettingsView: View {
     @State private var proxyScope: ProxyScope = LocationConfiguration.shared.proxyScope
     @State private var upstreamProxy: String = LocationConfiguration.shared.upstreamProxy
     @State private var savedUpstreams: [String] = LocationConfiguration.shared.savedUpstreamProxies
-    @State private var proxyTestResult: String = ""
     @State private var goProbe: GoCoordsInfo? = nil
     @State private var goProbeRefreshing = false
+    @State private var wizardPresented = false
+    @State private var wizardInput = ""
+    @State private var wizardTesting = false
+    @State private var wizardResult = ""
+    @State private var wizardSaved = false
     @ObservedObject private var diagLog = DiagLog.shared
 
     var body: some View {
@@ -85,7 +89,7 @@ struct SettingsView: View {
                     }
                 }
 
-                // 代理范围 / 沙特上游代理
+                // 代理范围 / 沙特上游代理(向导)
                 Section(header: Text("Proxy Scope"),
                         footer: Text("Apple location only: only Apple's location lookup uses the local proxy, so other apps (and آمـر) don't see a system proxy; their traffic goes over the physical network. All traffic: legacy full proxy — required for the Saudi upstream proxy to change the IP that servers see. Reconnect the VPN after changing.")) {
                     Picker("Apply proxy to", selection: $proxyScope) {
@@ -97,25 +101,27 @@ struct SettingsView: View {
                         DiagLog.add("[Proxy] scope → \(newValue == .appleOnly ? "Apple location only (stealth)" : "All traffic (legacy)") — reconnect VPN to apply")
                     }
 
-                    TextField("Saudi upstream proxy (host:port, optional)", text: $upstreamProxy)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    HStack {
-                        Button(action: { testAndSaveUpstream() }) {
-                            HStack {
-                                Image(systemName: "checkmark.shield")
-                                Text("Test & Save")
+                    Button(action: {
+                        wizardInput = LocationConfiguration.shared.upstreamProxy
+                        wizardSaved = !wizardInput.isEmpty
+                        wizardResult = ""
+                        wizardPresented = true
+                    }) {
+                        HStack {
+                            Image(systemName: "globe")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Saudi proxy setup wizard")
+                                    .font(.body)
+                                Text(upstreamStatusText)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
                             }
-                            .foregroundColor(.blue)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                        Spacer()
-                        Button("Save only") { applyUpstreamProxy() }
-                            .foregroundColor(.secondary)
-                    }
-                    if !proxyTestResult.isEmpty {
-                        Text(proxyTestResult)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        .foregroundColor(.blue)
                     }
                     ForEach(savedUpstreams, id: \.self) { saved in
                         HStack {
@@ -219,6 +225,9 @@ struct SettingsView: View {
                 if ContentView.vpnManager?.connection.status == .connected {
                     refreshGoStatus()
                 }
+            }
+            .sheet(isPresented: $wizardPresented) {
+                saudiProxyWizard
             }
             .alert("Confirm Reset App?", isPresented: $showResetConfirm) {
                 Button("Cancel", role: .cancel) { }
@@ -395,29 +404,135 @@ struct SettingsView: View {
         return "✓ The tunnel holds active spoofing coordinates."
     }
 
+    // MARK: - Saudi proxy wizard
+
+    /// يوحّد إدخال المستخدم إلى رابط http كامل: host:port أو صيغة كاملة مع مستخدم وكلمة مرور.
+    private func normalizeUpstream(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty else { return nil }
+        if !value.contains("://") { value = "http://" + value }
+        guard let url = URL(string: value), let host = url.host, !host.isEmpty else { return nil }
+        let port = url.port ?? (url.scheme == "https" ? 443 : 80)
+        guard (80...65535).contains(port) else { return nil }
+        return value
+    }
+
+    private var wizardNormalized: String? {
+        normalizeUpstream(wizardInput)
+    }
+
+    private func testWizardProxy() {
+        guard let normalized = wizardNormalized, !wizardTesting else { return }
+        wizardTesting = true
+        wizardResult = "Testing exit country through the proxy…"
+        DiagLog.add("[Proxy wizard] testing \(normalized)")
+        ProxyTester.test(upstream: normalized) { result in
+            wizardTesting = false
+            if result.ok {
+                LocationConfiguration.shared.upstreamProxy = normalized
+                LocationConfiguration.shared.addSavedUpstreamProxy(normalized)
+                savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
+                LocationConfiguration.shared.proxyScope = .all
+                proxyScope = .all
+                wizardSaved = true
+                wizardResult = ""
+                DiagLog.add("[Proxy wizard] PASS \(result.ip) → \(result.city) — saved, scope → All traffic, reconnect VPN to apply")
+            } else {
+                wizardResult = "Test failed: \(result.message) — got \(result.countryCode) \(result.country). Check the credentials, or that the proxy really exits in Saudi Arabia."
+                DiagLog.add("[Proxy wizard] FAIL \(result.message) — \(result.countryCode)")
+            }
+        }
+    }
+
+    private var saudiProxyWizard: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Why a Saudi proxy?")
+                        .font(.title3)
+                        .fontWeight(.bold)
+                    Text("Servers see the exit IP of your connection. Spoofing changes your GPS location, but the network IP stays where you physically are. A Saudi HTTP proxy routes your traffic through a computer inside Saudi Arabia, so location-checked services see a Saudi IP.")
+                        .font(.body)
+                    Text("Get one from IPRoyal (Royal Residential — add -country-sa to the username) or run tinyproxy on a VPS in Dammam, then paste the details below.")
+                        .font(.body)
+                        .foregroundColor(.secondary)
+
+                    Text("Proxy details")
+                        .font(.headline)
+                    TextField("user:pass@host:port or host:port", text: $wizardInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textFieldStyle(.roundedBorder)
+                    if !wizardInput.isEmpty {
+                        if let normalized = wizardNormalized {
+                            Text("Will use: \(normalized)")
+                                .font(.caption)
+                                .foregroundColor(.green)
+                        } else {
+                            Text("Invalid — expected host:port or http://user:pass@host:port")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
+                    }
+
+                    if !wizardSaved {
+                        Button(action: { testWizardProxy() }) {
+                            HStack {
+                                Image(systemName: wizardTesting ? "hourglass" : "checkmark.shield")
+                                Text(wizardTesting ? "Testing…" : "Test & Save")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(12)
+                            .background(wizardNormalized != nil && !wizardTesting ? Color.blue : Color.gray)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
+                        }
+                        .disabled(wizardNormalized == nil || wizardTesting)
+                        if !wizardResult.isEmpty {
+                            Text(wizardResult)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    } else {
+                        Label("Proxy saved — Proxy Scope switched to All traffic", systemImage: "checkmark.circle.fill")
+                            .font(.headline)
+                            .foregroundColor(.green)
+                        Text("Reconnect the VPN from the map screen to apply, then run Stealth Check to confirm a Saudi exit IP.")
+                            .font(.body)
+                        Button(action: {
+                            ContentView.vpnManager?.connection.stopVPNTunnel()
+                            DiagLog.add("[Proxy wizard] VPN disconnected — reconnect from the map to apply the new proxy")
+                            wizardPresented = false
+                        }) {
+                            Text("Disconnect VPN now")
+                                .frame(maxWidth: .infinity)
+                                .padding(12)
+                                .background(Color.orange)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding()
+            }
+            .navigationTitle("Saudi Proxy Setup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { wizardPresented = false }
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
     // MARK: - 沙特上游代理
 
     private var upstreamStatusText: String {
         let value = LocationConfiguration.shared.upstreamProxy
         return value.isEmpty ? "Direct (device IP)" : value
-    }
-
-    private func testAndSaveUpstream() {
-        let value = upstreamProxy.trimmingCharacters(in: .whitespaces)
-        proxyTestResult = "Testing upstream proxy…"
-        DiagLog.add("[Proxy] testing \(value.isEmpty ? "(empty)" : value)")
-        ProxyTester.test(upstream: value) { result in
-            if result.ok {
-                LocationConfiguration.shared.upstreamProxy = value
-                LocationConfiguration.shared.addSavedUpstreamProxy(value)
-                savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
-                proxyTestResult = "Saudi ✓ \(result.city) — \(result.ip)"
-                DiagLog.add("[Proxy] test PASS: \(result.ip) → \(result.city), \(result.country) (\(result.countryCode)) — saved")
-            } else {
-                proxyTestResult = "Test failed: \(result.message)"
-                DiagLog.add("[Proxy] test FAIL: \(result.message) — \(result.countryCode) \(result.country)")
-            }
-        }
     }
 
     private func applyUpstreamProxy() {

@@ -2,7 +2,7 @@ import Foundation
 import NetworkExtension
 
 /// 自检:在设置页点 "Run Self Test",逐项验证运行所需条件并把 PASS/FAIL 写进诊断日志:
-/// 共享配置读写、坐标往返、Info.plist、VPN 配置、隧道 IPC、代理设置、位置伪装状态。
+/// 共享配置读写、坐标往返、Info.plist、VPN 配置、隧道 IPC、Go TCP /coords、代理设置、位置伪装状态。
 enum SelfTest {
 
     static func run() {
@@ -11,6 +11,7 @@ enum SelfTest {
         testCoordinateRoundTrip()
         testInfoPlist()
         testVPNAndIPC()
+        testGoTCPCoords()
         testProxySettings()
         DiagLog.add("[SelfTest] ===== end =====")
     }
@@ -92,6 +93,37 @@ enum SelfTest {
                 pass("tunnel IPC getCoords", false, error.localizedDescription)
             }
         }
+    }
+
+    /// فحص نقطة /coords عبر TCP مباشر (127.0.0.1:8888) — لا يعتمد على IPC إطلاقًا،
+    /// فيكشف مباشرة إن كان النفق يستلم الإحداثيات من App Group أم لا.
+    private static func testGoTCPCoords() {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
+        request.timeoutInterval = 3
+        var replied = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+            if !replied {
+                replied = true
+                pass("go proxy TCP /coords", false, "timeout (VPN must be connected)")
+            }
+        }
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            DispatchQueue.main.async {
+                if replied { return }
+                replied = true
+                guard error == nil, let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let enabled = obj["enabled"] as? Bool else {
+                    pass("go proxy TCP /coords", false, error?.localizedDescription ?? "unreachable — connect the VPN first")
+                    return
+                }
+                let lat = obj["lat"] as? Double ?? 0
+                let lon = obj["lon"] as? Double ?? 0
+                pass("go proxy TCP /coords", enabled,
+                     enabled ? "spoofing enabled lat=\(String(format: "%.5f", lat)) lon=\(String(format: "%.5f", lon))"
+                             : "reachable but spoofing DISABLED — tunnel cannot read the shared coordinates (check the App Group entitlement)")
+            }
+        }.resume()
     }
 
     private static func testProxySettings() {

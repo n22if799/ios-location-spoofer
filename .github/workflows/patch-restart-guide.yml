@@ -1,0 +1,53 @@
+name: patch-restart-guide
+
+on:
+  push:
+    paths: ['.github/workflows/patch-restart-guide.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add iOS 26 device-restart note to the final guide
+        run: |
+          python3 << 'PYEOF'
+          import sys
+
+          path = "App/MapHomeView.swift"
+          old = '''            Text("Final step")
+                .font(.title2).fontWeight(.bold)
+            Text("Turn Location Services off and back on")
+                .font(.title3)
+'''
+          new = '''            Text("Final step")
+                .font(.title2).fontWeight(.bold)
+            Text("Turn Location Services off and back on")
+                .font(.title3)
+            Text("On iOS 26 or later, restart the whole device after this — the system caches the old location and toggling alone is not enough.")
+                .font(.footnote)
+                .foregroundColor(.orange)
+'''
+          with open(path, encoding="utf-8") as f:
+              text = f.read()
+          n = text.count(old)
+          if n != 1:
+              print(f"FAIL: expected 1 occurrence, found {n}")
+              sys.exit(1)
+          text = text.replace(old, new)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          print("patched App/MapHomeView.swift: restart guide note added")
+          PYEOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          git commit -m "Restart guide: note device restart needed on iOS 26+"
+          git push origin main

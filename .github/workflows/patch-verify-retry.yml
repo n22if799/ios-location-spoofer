@@ -1,0 +1,380 @@
+name: patch-verify-retry
+
+on:
+  push:
+    paths: ['.github/workflows/patch-verify-retry.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add verification checklist + tunnel restart auto-retry
+        run: |
+          python3 << 'PYEOF'
+          import sys
+
+          path = "App/MapHomeView.swift"
+
+          def patch(old, new, expected=1):
+              with open(path, encoding="utf-8") as f:
+                  text = f.read()
+              n = text.count(old)
+              if n != expected:
+                  print(f"FAIL: expected {expected} occurrence(s), found {n} for:\n{old[:120]}")
+                  sys.exit(1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text.replace(old, new))
+              print("patched OK:", old[:60].replace(chr(10), " "))
+
+          # 1) @State vars
+          patch(
+              "    @State private var interceptionTick = 0\n",
+              "    @State private var interceptionTick = 0\n    @State private var showVerifySheet = false\n    @State private var confirmRetryCancelled = false\n"
+          )
+
+          # 2) verify sheet presentation
+          patch(
+              '''        .sheet(isPresented: $showRestartLocationGuide) {
+            restartLocationGuide
+        }
+''',
+              '''        .sheet(isPresented: $showRestartLocationGuide) {
+            restartLocationGuide
+        }
+        .sheet(isPresented: $showVerifySheet) {
+            VerificationSheetView {
+                showVerifySheet = false
+                finishSpoofingSetup()
+            }
+        }
+'''
+          )
+
+          # 3) reset retry-cancel flag on appear
+          patch(
+              '''        .onAppear {
+            refreshVPNStatus()
+            loadSavedLocations()
+            loadRecentLocations()
+''',
+              '''        .onAppear {
+            refreshVPNStatus()
+            loadSavedLocations()
+            loadRecentLocations()
+            confirmRetryCancelled = false
+'''
+          )
+
+          # 4) cancel retries on disappear
+          patch(
+              '''        }
+    }
+    // MARK: - 子视图
+''',
+              '''        }
+        .onDisappear {
+            // إلغاء أي إعادة محاولة معلقة فور مغادرة الشاشة
+            confirmRetryCancelled = true
+        }
+    }
+    // MARK: - 子视图
+'''
+          )
+
+          # 5) restart guide Done -> open verification sheet; move logic to finishSpoofingSetup
+          patch(
+              '''            Button("Done") {
+                showRestartLocationGuide = false
+                // pending → on
+                let name = UserDefaults.standard.string(forKey: "currentLocationName") ?? ""
+                DiagLog.add("User tapped [Done]: name=\(name), state→on, will stop VPN")
+                if !name.isEmpty {
+                    spoofingState = .on(name: name)
+                    // 镜头移到伪装位置,用户直观看到"已生效"
+                    if let target = spoofedDisplayCoord {
+                        lastKnownUserCoord = target  // 让"回到我的位置"按钮跳到伪装坐标
+                        withAnimation {
+                            cameraPosition = .region(MKCoordinateRegion(
+                                center: target,
+                                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+                            ))
+                        }
+                    }
+                }
+                // 定位已进系统缓存焊死,关 VPN 恢复全手机网络;伪装位置由 iOS 缓存维持,不受影响。
+                // 状态卡 .on 独立于 vpnConnected(全局观察者只刷 vpnStatus/vpnConnected,不重置 spoofingState)。
+                ContentView.vpnManager?.connection.stopVPNTunnel()
+            }
+''',
+              '''            Button("Done") {
+                showRestartLocationGuide = false
+                // فتح قائمة التحقق: الفحوصات الحية تحتاج VPN متصلًا، لذا الفصل يتم عند الإنهاء
+                showVerifySheet = true
+                DiagLog.add("[verify] opened after restart guide (VPN still connected)")
+            }
+'''
+          )
+
+          # 6) helper functions inserted before the cold-start comment
+          anchor = '''    /// 主动触发 VPN 连接(冷启动场景)。事件驱动等 .connected,然后给 Go 代理一段就绪缓冲再回调。
+'''
+          helpers = '''    /// فحص واحد (TCP probe + تأكيد الإحداثيات) بلا إعادة محاولة — التكرار في الطبقة الخارجية.
+    private func probeAndConfirm(expectedLat: Double, expectedLon: Double, completion: @escaping (Bool, String?) -> Void) {
+        DiagLog.add("[probe+confirm] starting (TCP probe 10s, confirm 15s)")
+        probeGoProxyReady(timeout: 10) { ready in
+            guard ready else {
+                completion(false, "Go proxy readiness timed out. Please retry.")
+                return
+            }
+            confirmCoordsReady(expectedLat: expectedLat, expectedLon: expectedLon, timeout: 15) { matched, reason in
+                completion(matched, reason)
+            }
+        }
+    }
+
+    /// إعادة محاولة إعادة تشغيل النفق بالكامل حتى 3 مرات مع تراجع ثانيتين — NE غير مستقر على الأجهزة الحقيقية.
+    /// تُلغى فورًا إذا غادر المستخدم الشاشة (confirmRetryCancelled في onDisappear).
+    private func restartVPNWithRetry(expectedLat: Double, expectedLon: Double) {
+        var attempt = 1
+        func run() {
+            guard !confirmRetryCancelled else {
+                DiagLog.add("[retry] cancelled (user left the screen)")
+                return
+            }
+            DiagLog.add("[retry] tunnel restart attempt \(attempt)/3")
+            restartVPNForNewCoordinates(expectedLat: expectedLat, expectedLon: expectedLon) { ok, reason in
+                if ok { return } // نجاح: واجهة النجاح ظهرت داخل الدالة
+                if attempt < 3 && !confirmRetryCancelled {
+                    attempt += 1
+                    DiagLog.add("[retry] restart attempt failed (\(reason ?? "unknown")) — retrying in 2s")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { run() }
+                } else {
+                    DiagLog.add("[retry] restart attempts exhausted")
+                    spoofingState = .failed(reason: reason ?? "Coordinate confirmation timed out. Please retry.")
+                    isSpoofing = false
+                }
+            }
+        }
+        run()
+    }
+
+    /// إعادة محاولة الاتصال البارد بالكامل حتى 3 مرات مع تراجع ثانيتين.
+    private func connectVPNWithRetry(expectedLat: Double, expectedLon: Double) {
+        var attempt = 1
+        func run() {
+            guard !confirmRetryCancelled else {
+                DiagLog.add("[retry] cancelled (user left the screen)")
+                return
+            }
+            DiagLog.add("[retry] VPN connect attempt \(attempt)/3")
+            connectVPNForSpoofing(expectedLat: expectedLat, expectedLon: expectedLon) { success, errorMsg in
+                if success {
+                    DiagLog.add("[retry] connect success → close sheet, show restart guide in 1s")
+                    DispatchQueue.main.async {
+                        showLocationSheet = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                            showRestartLocationGuide = true
+                            DiagLog.add("[cold-start] Restart Location Services tutorial shown")
+                            isSpoofing = false
+                        }
+                    }
+                    return
+                }
+                if attempt < 3 && !confirmRetryCancelled {
+                    attempt += 1
+                    DiagLog.add("[retry] connect attempt failed (\(errorMsg ?? "unknown")) — retrying in 2s")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { run() }
+                } else {
+                    DiagLog.add("[retry] connect attempts exhausted")
+                    spoofingState = .failed(reason: errorMsg ?? "unknown error")
+                    isSpoofing = false
+                    showLocationSheet = false
+                }
+            }
+        }
+        run()
+    }
+
+    /// يُستدعى عند إنهاء قائمة التحقق: pending → on ثم فصل الـ VPN (الموقع صار مخزنًا في النظام).
+    private func finishSpoofingSetup() {
+        let name = UserDefaults.standard.string(forKey: "currentLocationName") ?? ""
+        DiagLog.add("[verify] finished: name=\(name), state→on, will stop VPN")
+        if !name.isEmpty {
+            spoofingState = .on(name: name)
+            // 镜头移到伪装位置,用户直观看到"已生效"
+            if let target = spoofedDisplayCoord {
+                lastKnownUserCoord = target  // 让"回到我的位置"按钮跳到伪装坐标
+                withAnimation {
+                    cameraPosition = .region(MKCoordinateRegion(
+                        center: target,
+                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+                    ))
+                }
+            }
+        }
+        // 定位已进系统缓存焊死,关 VPN 恢复全手机网络;伪装位置由 iOS 缓存维持,不受影响。
+        ContentView.vpnManager?.connection.stopVPNTunnel()
+    }
+
+'''
+          patch(anchor, helpers + anchor)
+
+          # 7) cold-start inner block -> single probeAndConfirm attempt
+          patch(
+              '''                    if ok {
+                        DiagLog.add("[cold-start] VPN connected, starting Go proxy readiness probe (timeout 10s)")
+                        probeGoProxyReady(timeout: 10) { ready in
+                            if ready {
+                                DiagLog.add("[cold-start] Go TCP ready, starting coord confirmation (timeout 15s)")
+                                confirmCoordsReady(expectedLat: expectedLat, expectedLon: expectedLon, timeout: 15) { matched, reason in
+                                    if matched {
+                                        DiagLog.add("[cold-start] Coords confirmed, callback completion(true)")
+                                        completion(true, nil)
+                                    } else {
+                                        DiagLog.add("[cold-start] Coord confirmation timed out, callback completion(false)")
+                                        completion(false, reason ?? "Go proxy ready but coord confirmation timed out, please retry")
+                                    }
+                                }
+                            } else {
+                                DiagLog.add("[cold-start] Go TCP readiness probe timed out, callback completion(false)")
+                                completion(false, "Go proxy readiness timed out, please retry")
+                            }
+                        }
+                    } else {
+''',
+              '''                    if ok {
+                        DiagLog.add("[cold-start] VPN connected, starting Go proxy readiness + coord confirmation")
+                        probeAndConfirm(expectedLat: expectedLat, expectedLon: expectedLon) { ok, reason in
+                            if ok {
+                                DiagLog.add("[cold-start] Coords confirmed, callback completion(true)")
+                                completion(true, nil)
+                            } else {
+                                DiagLog.add("[cold-start] confirmation failed: \(reason ?? "unknown")")
+                                completion(false, reason ?? "coord confirmation failed")
+                            }
+                        }
+                    } else {
+'''
+          )
+
+          # 8) hot-restart: signature + inner block + failure branch
+          patch(
+              "    private func restartVPNForNewCoordinates(expectedLat: Double, expectedLon: Double) {\n",
+              "    private func restartVPNForNewCoordinates(expectedLat: Double, expectedLon: Double, completion: ((Bool, String?) -> Void)? = nil) {\n"
+          )
+          patch(
+              '''            if ok {
+                DiagLog.add("[hot-restart] VPN reconnected, starting Go proxy readiness probe (timeout 10s)")
+                probeGoProxyReady(timeout: 10) { ready in
+                    if ready {
+                        DiagLog.add("[hot-restart] Go TCP ready, starting coord confirmation (timeout 15s)")
+                        confirmCoordsReady(expectedLat: expectedLat, expectedLon: expectedLon, timeout: 15) { matched, reason in
+                            if matched {
+                                DiagLog.add("[hot-restart] Coords confirmed, showing restart Location Services tutorial in 0.3s")
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    showRestartLocationGuide = true
+                                    DiagLog.add("[hot-restart] Restart Location Services tutorial shown")
+                                    isSpoofing = false
+                                }
+                            } else {
+                                DiagLog.add("[hot-restart] Coord confirmation timed out, setting failed")
+                                spoofingState = .failed(reason: reason ?? "Coordinate confirmation timed out. Please retry.")
+                                isSpoofing = false
+                            }
+                        }
+                    } else {
+                        DiagLog.add("[hot-restart] Go TCP readiness probe timed out, setting failed")
+                        spoofingState = .failed(reason: "Go proxy readiness timed out. Please retry.")
+                        isSpoofing = false
+                    }
+                }
+            } else {
+                DiagLog.add("[hot-restart] finish failed:\(errMsg ?? "VPN reconnect failed")")
+                spoofingState = .failed(reason: errMsg ?? "VPN reconnect failed")
+                isSpoofing = false
+            }
+''',
+              '''            if ok {
+                DiagLog.add("[hot-restart] VPN reconnected, starting Go proxy readiness + coord confirmation")
+                probeAndConfirm(expectedLat: expectedLat, expectedLon: expectedLon) { ok, reason in
+                    if ok {
+                        DiagLog.add("[hot-restart] Coords confirmed, showing restart Location Services tutorial in 0.3s")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            showRestartLocationGuide = true
+                            DiagLog.add("[hot-restart] Restart Location Services tutorial shown")
+                            isSpoofing = false
+                        }
+                        completion?(true, nil)
+                    } else {
+                        DiagLog.add("[hot-restart] confirmation failed: \(reason ?? "unknown")")
+                        completion?(false, reason ?? "coord confirmation failed")
+                    }
+                }
+            } else {
+                DiagLog.add("[hot-restart] finish failed:\(errMsg ?? "VPN reconnect failed")")
+                completion?(false, errMsg ?? "VPN reconnect failed")
+            }
+'''
+          )
+
+          # 9) setAsLocation call sites -> retry wrappers
+          patch(
+              '''        // 检查 VPN 状态,需要时自动连
+        if !vpnConnected {
+            connectVPNForSpoofing(expectedLat: jitterLat, expectedLon: jitterLon) { success, errorMsg in
+                if success {
+                    DiagLog.add("[cold-start] connectVPNForSpoofing callback success → close sheet, show tutorial in 1s")
+                    // VPN 连上后,弹出"重启定位服务"教学
+                    DispatchQueue.main.async {
+                        showLocationSheet = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                            showRestartLocationGuide = true
+                            DiagLog.add("[cold-start] Restart Location Services tutorial shown")
+                            isSpoofing = false
+                        }
+                    }
+                } else {
+                    DispatchQueue.main.async {
+                        DiagLog.add("[cold-start] connectVPNForSpoofing callback failure:\(errorMsg ?? "unknown error"))")
+                        // 失败,显示具体原因
+                        spoofingState = .failed(reason: errorMsg ?? "unknown error")
+                        isSpoofing = false
+                        showLocationSheet = false
+                    }
+                }
+            }
+        } else {
+            // VPN 已连:无感重启 tunnel,让 Network Extension 重读新坐标。
+            // 临时观察者驱动 stop→等disconnect→start→等connect 两阶段状态机,8 秒超时。
+            showLocationSheet = false
+            restartVPNForNewCoordinates(expectedLat: jitterLat, expectedLon: jitterLon)
+        }
+''',
+              '''        // 检查 VPN 状态,需要时自动连(带最多 3 次整体重试)
+        if !vpnConnected {
+            connectVPNWithRetry(expectedLat: jitterLat, expectedLon: jitterLon)
+        } else {
+            // VPN 已连:无感重启 tunnel,让 Network Extension 重读新坐标。
+            // 临时观察者驱动 stop→等disconnect→start→等connect 两阶段状态机,8 秒超时。
+            showLocationSheet = false
+            restartVPNWithRetry(expectedLat: jitterLat, expectedLon: jitterLon)
+        }
+'''
+          )
+
+          print("ALL VERIFY/RETRY PATCHES OK")
+          PYEOF
+          grep -n "VerificationSheetView\|restartVPNWithRetry\|connectVPNWithRetry" App/MapHomeView.swift | head -8
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          git commit -m "Verification checklist + tunnel restart auto-retry"
+          git push origin main

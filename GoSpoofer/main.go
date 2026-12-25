@@ -151,9 +151,19 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 		setupLocationSpoofing(proxy)
 	}
 
+	// /coords on 127.0.0.1:8888: direct TCP endpoint reporting the current spoof
+	// state, so the app can confirm coordinates without relying on IPC
+	// (sendProviderMessage can fail when the App Group entitlement is missing).
 	srv := &http.Server{
-		Addr:    "127.0.0.1:8888",
-		Handler: proxy,
+		Addr: "127.0.0.1:8888",
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/coords" {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"lat":%.9f,"lon":%.9f,"enabled":%t}`, spoofLat, spoofLon, spoofingEnabled)
+				return
+			}
+			proxy.ServeHTTP(w, r)
+		}),
 	}
 
 	h := cgo.NewHandle(srv)

@@ -115,6 +115,11 @@ struct MapHomeView: View {
     @State private var showVerifySheet = false
     @State private var confirmRetryCancelled = false
     @State private var movementMode: Int = LocationConfiguration.shared.movementMode
+    @State private var routeBLat: String = ""
+    @State private var routeBLon: String = ""
+    @State private var routeSpeed: String = "40"
+    @State private var routePositionCoord: CLLocationCoordinate2D? = nil
+    @State private var routeTrail: [CLLocationCoordinate2D] = []
     @State private var currentLocationName: String = UserDefaults.standard.string(forKey: "currentLocationName") ?? ""
     @State private var vpnConnected: Bool = false
     @State private var vpnStatus: NEVPNStatus = .invalid
@@ -145,6 +150,22 @@ struct MapHomeView: View {
                             .tint(.red)
                     }
                     UserAnnotation()
+                    if movementMode == 3, let a = spoofedDisplayCoord {
+                        Marker("A", coordinate: a)
+                            .tint(.orange)
+                    }
+                    if movementMode == 3, let b = routeBCoord {
+                        Marker("B", coordinate: b)
+                            .tint(.blue)
+                    }
+                    if let rp = routePositionCoord {
+                        Marker("Route", coordinate: rp)
+                            .tint(.purple)
+                    }
+                    if routeTrail.count > 1 {
+                        MapPolyline(coordinates: routeTrail)
+                            .stroke(.purple, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    }
                 }
                 .mapStyle(.standard(pointsOfInterest: .all))
                 .mapFeatureSelectionAccessory(.automatic)
@@ -192,7 +213,7 @@ struct MapHomeView: View {
         }
         .sheet(isPresented: $showLocationSheet) {
             locationSheet
-                .presentationDetents([.height(420), .large])
+                .presentationDetents([.height(460), .large])
         }
         .sheet(isPresented: $showRestartLocationGuide) {
             restartLocationGuide
@@ -227,6 +248,9 @@ struct MapHomeView: View {
             loadRecentLocations()
             confirmRetryCancelled = false
             movementMode = LocationConfiguration.shared.movementMode
+            routeBLat = LocationConfiguration.shared.routeBLat == 0 ? "" : String(format: "%.6f", LocationConfiguration.shared.routeBLat)
+            routeBLon = LocationConfiguration.shared.routeBLon == 0 ? "" : String(format: "%.6f", LocationConfiguration.shared.routeBLon)
+            routeSpeed = String(format: "%.0f", LocationConfiguration.shared.routeSpeedKmh)
             // 启动时单次定位到用户真实位置,移地图镜头过去(失败/拒权保持默认)
             locationFetcher.onLocation = { coord in
                 lastKnownUserCoord = coord
@@ -255,6 +279,9 @@ struct MapHomeView: View {
         .onDisappear {
             // إلغاء أي إعادة محاولة معلقة فور مغادرة الشاشة
             confirmRetryCancelled = true
+        }
+        .onReceive(Timer.publish(every: 10, on: .main, in: .common).autoconnect()) { _ in
+            pollRoutePosition()
         }
     }
     // MARK: - 子视图
@@ -499,8 +526,9 @@ struct MapHomeView: View {
                     .foregroundColor(.secondary)
                 Picker("Movement", selection: $movementMode) {
                     Text("Frozen").tag(0)
-                    Text("Gentle drift ±30m").tag(1)
-                    Text("Walking pace").tag(2)
+                    Text("Drift").tag(1)
+                    Text("Walk").tag(2)
+                    Text("Route").tag(3)
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: movementMode) { _, newValue in
@@ -510,6 +538,47 @@ struct MapHomeView: View {
                 Text("Applied when you tap Set Location or reconnect the VPN.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
+            }
+
+            // Route playback fields (A → B): A = the location above, B + speed entered here
+            if movementMode == 3 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Route playback (A → B)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("A = the location above. Enter point B and the speed:")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    HStack(spacing: 8) {
+                        TextField("B latitude", text: $routeBLat)
+                            .keyboardType(.numbersAndPunctuation)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("B longitude", text: $routeBLon)
+                            .keyboardType(.numbersAndPunctuation)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Speed km/h", text: $routeSpeed)
+                            .keyboardType(.numbersAndPunctuation)
+                            .textFieldStyle(.roundedBorder)
+                        if routeBCoord == nil || routeSpeedMpsValue == nil {
+                            Text("Invalid B or speed")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        } else {
+                            Text("Route ready ✓")
+                                .font(.caption)
+                                .foregroundColor(.green)
+                        }
+                    }
+                    Text("The spoofed position moves A → B → A at the set speed. On the map: A orange, B blue, live position purple with a trail.")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
             }
 
             // 手动输入坐标:README 承诺的功能 — 可精准定位到具体建筑/门口,
@@ -862,6 +931,20 @@ struct MapHomeView: View {
         // 收藏/最近存原始 GCJ-02 坐标(用于显示和地图回显),设为定位时才在 setAsLocation 内转 WGS-84
         addToRecentLocations(name: name, latitude: coord.latitude, longitude: coord.longitude)
 
+        // Route playback: validate and persist B + speed when mode 3
+        if movementMode == 3 {
+            guard let b = routeBCoord, let mps = routeSpeedMpsValue else {
+                spoofingState = .failed(reason: "Route playback needs a valid point B and speed.")
+                isSpoofing = false
+                showLocationSheet = false
+                return
+            }
+            LocationConfiguration.shared.setRoute(bLat: b.latitude, bLon: b.longitude, speedKmh: mps * 3.6)
+            routePositionCoord = nil
+            routeTrail = []
+            DiagLog.add("[Route] armed: A=(jittered point) B=(\(b.latitude), \(b.longitude)) speed=\(routeSpeed) km/h — takes effect when the tunnel restarts")
+        }
+
         // 检查 VPN 状态,需要时自动连(带最多 3 次整体重试)
         if !vpnConnected {
             connectVPNWithRetry(expectedLat: jitterLat, expectedLon: jitterLon)
@@ -1004,6 +1087,31 @@ struct MapHomeView: View {
                     return
                 }
                 completion((lat: lat, lon: lon, enabled: enabled))
+            }
+        }.resume()
+    }
+
+    /// جلب الموقع الفعلي المتحرك من /coords أثناء تشغيل المسار (كل 10 ثوانٍ) لرسم الدبوس والمسار.
+    private func pollRoutePosition() {
+        guard movementMode == 3, case .on = spoofingState, vpnConnected else { return }
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
+        request.timeoutInterval = 3
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            DispatchQueue.main.async {
+                guard error == nil, let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      obj["enabled"] as? Bool == true,
+                      let elat = obj["elat"] as? Double,
+                      let elon = obj["elon"] as? Double else { return }
+                let moved = routePositionCoord == nil
+                    || abs(routePositionCoord!.latitude - elat) > 1e-9
+                    || abs(routePositionCoord!.longitude - elon) > 1e-9
+                guard moved else { return }
+                routePositionCoord = CLLocationCoordinate2D(latitude: elat, longitude: elon)
+                routeTrail.append(routePositionCoord!)
+                if routeTrail.count > 30 {
+                    routeTrail.removeFirst(routeTrail.count - 30)
+                }
             }
         }.resume()
     }

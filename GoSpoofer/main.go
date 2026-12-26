@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -38,6 +39,7 @@ var globalCACert *tls.Certificate
 var spoofLat float64 = 0.0
 var spoofLon float64 = 0.0
 var spoofingEnabled bool = false
+var movementMode int = 0
 
 // 诊断日志环形缓冲:最近 maxLogEntries 条 logEvent 调用,带时间戳。
 // drainlogs 导出函数返回缓冲内容(C 串)给 Tunnel→App 诊断面板,clear 缓冲。
@@ -106,7 +108,7 @@ func golocationspoofer_generateca() (r0, r1 *C.char) {
 }
 
 //export golocationspoofer_startproxy
-func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.double, lon C.double, enabled C.int, upstream *C.char) C.uintptr_t {
+func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.double, lon C.double, enabled C.int, upstream *C.char, mode C.int) C.uintptr_t {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("PANIC in startproxy: %v", r)
@@ -116,6 +118,7 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 	spoofLat = float64(lat)
 	spoofLon = float64(lon)
 	spoofingEnabled = enabled != 0
+	movementMode = int(mode)
 
 	upstreamStr := ""
 	if upstream != nil {
@@ -132,7 +135,7 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 			return 0
 		}
 		globalCACert = parsedCert
-		log.Printf("Location spoofer: MITM enabled, coordinates: %.6f, %.6f", spoofLat, spoofLon)
+		log.Printf("Location spoofer: MITM enabled, coordinates: %.6f, %.6f, movement mode: %d", spoofLat, spoofLon, movementMode)
 	}
 
 	proxy := goproxy.NewProxyHttpServer()
@@ -209,6 +212,40 @@ func golocationspoofer_getcoords() (lat, lon C.double, enabled C.int) {
 		e = 1
 	}
 	return C.double(spoofLat), C.double(spoofLon), e
+}
+
+// effectiveCoords applies the movement simulation mode on top of the base
+// spoofed coordinates. Stateless: computed from wall-clock time, so the
+// position is smooth and survives tunnel restarts without shared state.
+// mode 1: gentle wander within ~±30m (two-sine Lissajous, normalized to radius).
+// mode 2: walking pace loop — circle of radius 60m traversed at ~1.4 m/s.
+func effectiveCoords() (float64, float64) {
+	if movementMode == 0 {
+		return spoofLat, spoofLon
+	}
+	metersLat := 111320.0
+	metersLon := 111320.0 * math.Cos(spoofLat*math.Pi/180.0)
+	if metersLon <= 0 {
+		metersLon = metersLat
+	}
+	now := float64(time.Now().Unix())
+	switch movementMode {
+	case 1: // gentle drift ±30m
+		r := 28.0
+		fx := math.Sin(now/211.0)*0.8 + math.Sin(now/97.0+1.7)*0.6
+		fy := math.Cos(now/173.0+0.9)*0.9 + math.Sin(now/61.0+2.3)*0.5
+		norm := math.Hypot(fx, fy)
+		if norm < 0.2 {
+			norm = 0.2
+		}
+		return spoofLat + (r*fy/norm)/metersLat, spoofLon + (r*fx/norm)/metersLon
+	case 2: // walking pace loop
+		R := 60.0
+		omega := 1.4 / R
+		theta := omega*now + 0.35
+		return spoofLat + (R*math.Cos(theta))/metersLat, spoofLon + (R*math.Sin(theta))/metersLon
+	}
+	return spoofLat, spoofLon
 }
 
 // setupUpstream 把出站流量指到上游 HTTP 代理(沙特),带 Basic 认证。
@@ -386,10 +423,14 @@ func handleLocationRequest(req *http.Request) (*http.Request, *http.Response) {
 	// 其他所有字段(HorizontalAccuracy/Altitude/未知 tag/NumCellResults/DeviceType 等)wire 字节级保留。
 	// 同时重写 CellTowerResponse(tag 22)里每个 CellTower 的 Location —— 4G/5G 下 locationd
 	// 用基站定位,Wi-Fi 改写覆盖不到(cell_tower_request tag 25 是请求侧,不动)。
-	lat := IntFromCoord(spoofLat)
-	lon := IntFromCoord(spoofLon)
+	effLat, effLon := effectiveCoords()
+	if movementMode != 0 {
+		logEvent(fmt.Sprintf("movement mode %d active: effective spoof=(%.6f, %.6f)", movementMode, effLat, effLon))
+	}
+	lat := IntFromCoord(effLat)
+	lon := IntFromCoord(effLon)
 	newPayload, modifiedFields, cellCount := rewriteAppleWLocCoords(arpc.Payload, lat, lon)
-	logEvent(fmt.Sprintf("raw wire rewrite done in=%d B out=%d B modified %d lat/lon fields, %d cell towers (spoof=(%.6f, %.6f))", len(arpc.Payload), len(newPayload), modifiedFields, cellCount, spoofLat, spoofLon))
+	logEvent(fmt.Sprintf("raw wire rewrite done in=%d B out=%d B modified %d lat/lon fields, %d cell towers (spoof=(%.6f, %.6f))", len(arpc.Payload), len(newPayload), modifiedFields, cellCount, effLat, effLon))
 
 	// 手工构造 ARPC 响应:magic 8B + 大端 2B 长度 + payload
 	initialBytes, _ := hex.DecodeString("0001000000010000")

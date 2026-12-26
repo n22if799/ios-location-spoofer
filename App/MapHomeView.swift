@@ -95,6 +95,24 @@ private final class SearchCompleterHelper: NSObject, ObservableObject, MKLocalSe
     }
 }
 
+/// Saudi city presets: one tap centers the map, drops the pin, opens the location sheet.
+struct CityPreset {
+    let name: String
+    let latitude: Double
+    let longitude: Double
+}
+
+private let saudiCityPresets: [CityPreset] = [
+    CityPreset(name: "Riyadh", latitude: 24.7136, longitude: 46.6753),
+    CityPreset(name: "Jeddah", latitude: 21.4858, longitude: 39.1925),
+    CityPreset(name: "Makkah", latitude: 21.3891, longitude: 39.8579),
+    CityPreset(name: "Madinah", latitude: 24.5247, longitude: 39.5692),
+    CityPreset(name: "Dammam", latitude: 26.4207, longitude: 50.0888),
+    CityPreset(name: "Khobar", latitude: 26.2794, longitude: 50.2083),
+    CityPreset(name: "Abha", latitude: 18.2465, longitude: 42.5117),
+    CityPreset(name: "Tabuk", latitude: 28.3835, longitude: 36.5662),
+]
+
 struct MapHomeView: View {
     @State private var mapSelection: MapSelection<MKMapItem>?
     @State private var cameraPosition: MapCameraPosition = .region(
@@ -339,11 +357,44 @@ struct MapHomeView: View {
         MitmTest.run { interceptionRetesting = false }
     }
 
+    // Saudi city presets: one tap centers the map, drops the pin, opens the location sheet
+    private var cityPresetsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(saudiCityPresets, id: \.name) { city in
+                    Button(action: { applyCityPreset(city) }) {
+                        VStack(spacing: 2) {
+                            Image(systemName: "building.2")
+                                .font(.caption)
+                            Text(city.name)
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.blue.opacity(0.10))
+                        .foregroundColor(.blue)
+                        .cornerRadius(10)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private func applyCityPreset(_ city: CityPreset) {
+        applySelectedLocation(
+            name: city.name,
+            coordinate: CLLocationCoordinate2D(latitude: city.latitude, longitude: city.longitude)
+        )
+    }
+
     // 底部卡片:搜索栏 + 输入联想 + 状态信息 + 主操作。
     // 顶圆角 + .regularMaterial 背景;由 safeAreaInset 挂载,内容始终完整可见。
     private var bottomCard: some View {
         VStack(spacing: 12) {
             interceptionCard
+            cityPresetsRow
             searchBar
             if !searchCompleter.results.isEmpty && !searchText.isEmpty {
                 suggestionsList
@@ -1071,8 +1122,8 @@ struct MapHomeView: View {
         }
     }
 
-    /// استعلام إحداثيات Go عبر HTTP مباشر على 127.0.0.1:8888/coords — لا يعتمد على IPC إطلاقًا.
-    /// 127.0.0.1 مستثنى من قائمة البروكسي في إعدادات النفق، فالطلب يصل لسيرفر Go مباشرة.
+    /// استعلام إحداثيات Go عبر HTTP مباشر على 127.0.0.1:8888/coords — لا يعتمد على IPC إطلاقًا。
+    /// 127.0.0.1 مستثنى من قائمة البروكسي في إعدادات النفق، فالطلب يصل لسيرفر Go مباشرة。
     private func queryGoCoordsViaTCP(completion: @escaping ((lat: Double, lon: Double, enabled: Bool)?) -> Void) {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
         request.timeoutInterval = 2
@@ -1091,7 +1142,7 @@ struct MapHomeView: View {
         }.resume()
     }
 
-    /// جلب الموقع الفعلي المتحرك من /coords أثناء تشغيل المسار (كل 10 ثوانٍ) لرسم الدبوس والمسار.
+    /// جلب الموقع الفعلي المتحرك من /coords أثناء تشغيل المسار (كل 10 ثوانٍ) لرسم الدبوس والمسار。
     private func pollRoutePosition() {
         guard movementMode == 3, case .on = spoofingState, vpnConnected else { return }
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)

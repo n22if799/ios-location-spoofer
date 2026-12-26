@@ -1,0 +1,39 @@
+name: apply-history-patch
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-history-patch.yml'
+      - 'patches_history.json'
+      - 'scripts/apply_history.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-history-patch
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply replacements to MapHomeView
+        run: python3 scripts/apply_history.py
+
+      - name: Commit and push
+        run: |
+          git config user.name "history-patcher"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "History: integrate spoof session log (record on activate/disable/fail, resume on relaunch) and history button"
+            git push origin main
+          fi

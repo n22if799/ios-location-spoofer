@@ -1,0 +1,91 @@
+name: patch-movement-ui
+
+on:
+  push:
+    paths: ['.github/workflows/patch-movement-ui.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add movement mode picker to location sheet
+        run: |
+          python3 << 'PYEOF'
+          import sys
+
+          path = "App/MapHomeView.swift"
+
+          def patch(old, new, expected=1):
+              with open(path, encoding="utf-8") as f:
+                  text = f.read()
+              n = text.count(old)
+              if n != expected:
+                  print(f"FAIL: expected {expected} occurrence(s), found {n} for:\n{old[:120]}")
+                  sys.exit(1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text.replace(old, new))
+              print("patched OK:", old[:60].replace(chr(10), " "))
+
+          # 1) @State for movement mode
+          patch(
+              "    @State private var confirmRetryCancelled = false\n",
+              "    @State private var confirmRetryCancelled = false\n    @State private var movementMode: Int = LocationConfiguration.shared.movementMode\n"
+          )
+
+          # 2) picker row in locationSheet, before the manual-coordinates block
+          patch(
+              '''            // 手动输入坐标:README 承诺的功能 — 可精准定位到具体建筑/门口,
+            // 而不是地图上的兴趣点中心。
+''',
+              '''            // Movement simulation: applied at Set Location / VPN reconnect
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Movement")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("Movement", selection: $movementMode) {
+                    Text("Frozen").tag(0)
+                    Text("Gentle drift ±30m").tag(1)
+                    Text("Walking pace").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: movementMode) { _, newValue in
+                    LocationConfiguration.shared.movementMode = newValue
+                    DiagLog.add("[Movement] mode → \(newValue) — applied on next Set Location or VPN reconnect")
+                }
+                Text("Applied when you tap Set Location or reconnect the VPN.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            // 手动输入坐标:README 承诺的功能 — 可精准定位到具体建筑/门口,
+            // 而不是地图上的兴趣点中心。
+'''
+          )
+
+          # 3) sync state on appear
+          patch(
+              '''            loadRecentLocations()
+            confirmRetryCancelled = false
+''',
+              '''            loadRecentLocations()
+            confirmRetryCancelled = false
+            movementMode = LocationConfiguration.shared.movementMode
+'''
+          )
+
+          print("ALL MOVEMENT UI PATCHES OK")
+          PYEOF
+          grep -n "movementMode" App/MapHomeView.swift | head -5
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add App/MapHomeView.swift
+          git commit -m "Map: movement simulation picker in location sheet"
+          git push origin main

@@ -1,0 +1,9 @@
+{
+  "target": "App/SettingsView.swift",
+  "pairs": [
+    [
+      "                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {",
+      "                // Geo-fence alert: فحص هادئ للموقع الحقيقي كل 10 دقائق بينما التزييف نشط\n                Section(header: Text(\"Alerts\"),\n                        footer: Text(\"While spoofing is active, quietly checks your real GPS every 10 minutes. If you move more than 50 km from the spoofed point, you get a local notification — at most one per hour. Off by default.\")) {\n                    Toggle(isOn: Binding(\n                        get: { UserDefaults.standard.bool(forKey: \"geofence_alert_enabled\") },\n                        set: { GeoFenceMonitor.shared.setEnabled($0) }\n                    )) {\n                        Label(\"Leaving-area alert\", systemImage: \"bell\")\n                    }\n                    Text(GeoFenceMonitor.shared.statusText)\n                        .font(.caption)\n                        .foregroundColor(.secondary)\n                }\n\n                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {"
+    ]
+  ]
+}

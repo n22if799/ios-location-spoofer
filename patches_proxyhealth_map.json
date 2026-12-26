@@ -10,12 +10,12 @@
       "        // Geo-fence: أوقف مراقبة الابتعاد\n        GeoFenceMonitor.shared.stop()\n        // Proxy health: أوقف مراقبة الصحة\n        ProxyHealthMonitor.shared.stop()"
     ],
     [
-      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\\(reason ?? \\\"coordinate confirmation timed out\\\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false",
-      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\\(reason ?? \\\"coordinate confirmation timed out\\\")\")\n                    GeoFenceMonitor.shared.stop()\n                    ProxyHealthMonitor.shared.stop()\n                    isSpoofing = false"
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(reason ?? \"coordinate confirmation timed out\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false",
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(reason ?? \"coordinate confirmation timed out\")\")\n                    GeoFenceMonitor.shared.stop()\n                    ProxyHealthMonitor.shared.stop()\n                    isSpoofing = false"
     ],
     [
-      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\\(errorMsg ?? \\\"VPN start failed\\\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false\n                    showLocationSheet = false",
-      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\\(errorMsg ?? \\\"VPN start failed\\\")\")\n                    GeoFenceMonitor.shared.stop()\n                    ProxyHealthMonitor.shared.stop()\n                    isSpoofing = false\n                    showLocationSheet = false"
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(errorMsg ?? \"VPN start failed\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false\n                    showLocationSheet = false",
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(errorMsg ?? \"VPN start failed\")\")\n                    GeoFenceMonitor.shared.stop()\n                    ProxyHealthMonitor.shared.stop()\n                    isSpoofing = false\n                    showLocationSheet = false"
     ],
     [
       "                // Geo-fence: مزامنة حالة المراقبة مع حالة التزييف عند فتح التطبيق\n                GeoFenceMonitor.shared.syncWithSpoofingState()",

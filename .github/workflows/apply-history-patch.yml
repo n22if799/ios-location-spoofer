@@ -1,17 +1,17 @@
-name: apply-history-patch
+name: apply-roadmap-patches
 
 on:
   push:
     paths:
       - '.github/workflows/apply-history-patch.yml'
-      - 'patches_history.json'
+      - 'patches_*.json'
       - 'scripts/apply_history.py'
 
 permissions:
   contents: write
 
 concurrency:
-  group: apply-history-patch
+  group: apply-roadmap-patches
   cancel-in-progress: true
 
 jobs:
@@ -23,17 +23,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Apply replacements to MapHomeView
+      - name: Apply replacement pairs
         run: python3 scripts/apply_history.py
 
       - name: Commit and push
         run: |
-          git config user.name "history-patcher"
+          git config user.name "roadmap-patcher"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add App/MapHomeView.swift
+          git add -A
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "History: integrate spoof session log (record on activate/disable/fail, resume on relaunch) and history button"
+            git commit -m "Apply roadmap patches (see patches_*.json batches)"
             git push origin main
           fi

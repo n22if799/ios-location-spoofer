@@ -50,6 +50,9 @@ targets:
       - target: location-spoofer-tunnel
         embed: true
         codeSign: true
+      - target: location-spoofer-widget
+        embed: true
+        codeSign: true
 
   location-spoofer-tunnel:
     type: app-extension
@@ -96,6 +99,27 @@ targets:
       - package: swift-log
         product: Logging
       - sdk: NetworkExtension.framework
+
+  location-spoofer-widget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes:
+          - '**/.DS_Store'
+    settings:
+      base:
+        PRODUCT_NAME: location-spoofer-widget
+        PRODUCT_BUNDLE_IDENTIFIER: dev.duti.location-spoofer.widget
+        INFOPLIST_FILE: Widget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widget/location-spoofer-widget.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: 'Apple Distribution'
+        SKIP_INSTALL: 'YES'
+        LD_RUNPATH_SEARCH_PATHS:
+          - '$(inherited)'
+          - '@executable_path/Frameworks'
+          - '@executable_path/../../Frameworks'
 
   location-spoofer-tests:
     type: bundle.unit-test

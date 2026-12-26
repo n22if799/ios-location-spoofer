@@ -298,6 +298,8 @@ struct MapHomeView: View {
                 GeoFenceMonitor.shared.syncWithSpoofingState()
                 // Proxy health: مزامنة حالة المراقبة عند فتح التطبيق
                 ProxyHealthMonitor.shared.syncWithSpoofingState()
+                // Widget command: أمر بدء/إيقاف من الويدجت يُنفذ عند الفتح
+                handleWidgetCommand()
             } else if !savedName.isEmpty && !vpnConnected {
                 spoofingState = .off
             } else {
@@ -1347,6 +1349,11 @@ struct MapHomeView: View {
             GeoFenceMonitor.shared.startIfSpoofing()
             // Proxy health: راقب صحة البروكسي الشمالي كل 15 دقيقة بينما التزييف نشط
             ProxyHealthMonitor.shared.startIfSpoofing()
+            // Widget state: اكتب الحالة إلى App Group كي يستطيع الويدجت قراءتها
+            if let shared = UserDefaults(suiteName: "group.dev.duti.location-spoofer") {
+                shared.set(true, forKey: "widget_spoofing_active")
+                shared.set(name, forKey: "widget_spoofing_name")
+            }
             // 镜头移到伪装位置,用户直观看到"已生效"
             if let target = spoofedDisplayCoord {
                 lastKnownUserCoord = target  // 让"回到我的位置"按钮跳到伪装坐标
@@ -1555,6 +1562,16 @@ struct MapHomeView: View {
         GeoFenceMonitor.shared.stop()
         // Proxy health: أوقف مراقبة الصحة
         ProxyHealthMonitor.shared.stop()
+        // Widget state: صفّر الحالة النشطة واحفظ آخر موقع لبدء من الويدجت
+        if let shared = UserDefaults(suiteName: "group.dev.duti.location-spoofer") {
+            shared.set(false, forKey: "widget_spoofing_active")
+            shared.removeObject(forKey: "widget_spoofing_name")
+            if let last = spoofedDisplayCoord {
+                shared.set(oldName, forKey: "widget_last_name")
+                shared.set(last.latitude, forKey: "widget_last_lat")
+                shared.set(last.longitude, forKey: "widget_last_lon")
+            }
+        }
 
         // 进入 pending(关闭中)
         spoofingState = .pending(name: oldName, isClosing: true)
@@ -1641,6 +1658,38 @@ struct MapHomeView: View {
         if let manager = ContentView.vpnManager {
             vpnStatus = manager.connection.status
             vpnConnected = (vpnStatus == .connected)
+        }
+    }
+
+    /// أمر الويدجت: بدء/إيقاف التزييف. يُكتب من AppIntent الويدجت في App Group ويُنفذ عند فتح التطبيق.
+    private func handleWidgetCommand() {
+        guard let shared = UserDefaults(suiteName: "group.dev.duti.location-spoofer"),
+              let command = shared.string(forKey: "widget_command") else { return }
+        shared.removeObject(forKey: "widget_command")
+        DiagLog.add("[widget] command received: \(command)")
+        switch command {
+        case "stop":
+            if case .on = spoofingState {
+                disableSpoofing()
+            } else {
+                DiagLog.add("[widget] stop ignored (spoofing not active)")
+            }
+        case "start":
+            guard case .off = spoofingState else {
+                DiagLog.add("[widget] start ignored (state \(spoofingState.primaryText))")
+                return
+            }
+            guard let lastName = shared.string(forKey: "widget_last_name"),
+                  let lastLat = shared.object(forKey: "widget_last_lat") as? Double,
+                  let lastLon = shared.object(forKey: "widget_last_lon") as? Double else {
+                DiagLog.add("[widget] start ignored (no last used location)")
+                return
+            }
+            selectedLocationName = lastName
+            selectedCoordinate = CLLocationCoordinate2D(latitude: lastLat, longitude: lastLon)
+            setAsLocation()
+        default:
+            DiagLog.add("[widget] unknown command: \(command)")
         }
     }
 }

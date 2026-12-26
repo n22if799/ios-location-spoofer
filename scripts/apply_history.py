@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parents[1]
 TARGET = REPO / "App" / "MapHomeView.swift"
 PAIRS = REPO / "patches_history.json"
 

@@ -1,0 +1,21 @@
+{
+  "target": "App/MapHomeView.swift",
+  "pairs": [
+    [
+      "            // Proxy health: راقب صحة البروكسي الشمالي كل 15 دقيقة بينما التزييف نشط\n            ProxyHealthMonitor.shared.startIfSpoofing()",
+      "            // Proxy health: راقب صحة البروكسي الشمالي كل 15 دقيقة بينما التزييف نشط\n            ProxyHealthMonitor.shared.startIfSpoofing()\n            // Widget state: اكتب الحالة إلى App Group كي يستطيع الويدجت قراءتها\n            if let shared = UserDefaults(suiteName: \"group.dev.duti.location-spoofer\") {\n                shared.set(true, forKey: \"widget_spoofing_active\")\n                shared.set(name, forKey: \"widget_spoofing_name\")\n            }"
+    ],
+    [
+      "        // Proxy health: أوقف مراقبة الصحة\n        ProxyHealthMonitor.shared.stop()",
+      "        // Proxy health: أوقف مراقبة الصحة\n        ProxyHealthMonitor.shared.stop()\n        // Widget state: صفّر الحالة النشطة واحفظ آخر موقع لبدء من الويدجت\n        if let shared = UserDefaults(suiteName: \"group.dev.duti.location-spoofer\") {\n            shared.set(false, forKey: \"widget_spoofing_active\")\n            shared.removeObject(forKey: \"widget_spoofing_name\")\n            if let last = spoofedDisplayCoord {\n                shared.set(oldName, forKey: \"widget_last_name\")\n                shared.set(last.latitude, forKey: \"widget_last_lat\")\n                shared.set(last.longitude, forKey: \"widget_last_lon\")\n            }\n        }"
+    ],
+    [
+      "                // Proxy health: مزامنة حالة المراقبة عند فتح التطبيق\n                ProxyHealthMonitor.shared.syncWithSpoofingState()",
+      "                // Proxy health: مزامنة حالة المراقبة عند فتح التطبيق\n                ProxyHealthMonitor.shared.syncWithSpoofingState()\n                // Widget command: أمر بدء/إيقاف من الويدجت يُنفذ عند الفتح\n                handleWidgetCommand()"
+    ],
+    [
+      "    private func refreshVPNStatus() {\n        if let manager = ContentView.vpnManager {\n            vpnStatus = manager.connection.status\n            vpnConnected = (vpnStatus == .connected)\n        }\n    }\n}",
+      "    private func refreshVPNStatus() {\n        if let manager = ContentView.vpnManager {\n            vpnStatus = manager.connection.status\n            vpnConnected = (vpnStatus == .connected)\n        }\n    }\n\n    /// أمر الويدجت: بدء/إيقاف التزييف. يُكتب من AppIntent الويدجت في App Group ويُنفذ عند فتح التطبيق.\n    private func handleWidgetCommand() {\n        guard let shared = UserDefaults(suiteName: \"group.dev.duti.location-spoofer\"),\n              let command = shared.string(forKey: \"widget_command\") else { return }\n        shared.removeObject(forKey: \"widget_command\")\n        DiagLog.add(\"[widget] command received: \\(command)\")\n        switch command {\n        case \"stop\":\n            if case .on = spoofingState {\n                disableSpoofing()\n            } else {\n                DiagLog.add(\"[widget] stop ignored (spoofing not active)\")\n            }\n        case \"start\":\n            guard case .off = spoofingState else {\n                DiagLog.add(\"[widget] start ignored (state \\(spoofingState.primaryText))\")\n                return\n            }\n            guard let lastName = shared.string(forKey: \"widget_last_name\"),\n                  let lastLat = shared.object(forKey: \"widget_last_lat\") as? Double,\n                  let lastLon = shared.object(forKey: \"widget_last_lon\") as? Double else {\n                DiagLog.add(\"[widget] start ignored (no last used location)\")\n                return\n            }\n            selectedLocationName = lastName\n            selectedCoordinate = CLLocationCoordinate2D(latitude: lastLat, longitude: lastLon)\n            setAsLocation()\n        default:\n            DiagLog.add(\"[widget] unknown command: \\(command)\")\n        }\n    }\n}"
+    ]
+  ]
+}

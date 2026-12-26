@@ -1,9 +1,0 @@
-{
-  "target": "App/SettingsView.swift",
-  "pairs": [
-    [
-      "    @ObservedObject private var diagLog = DiagLog.shared\n    @ObservedObject private var pool = ProxyPool.shared\n    @ObservedObject private var pool = ProxyPool.shared",
-      "    @ObservedObject private var diagLog = DiagLog.shared\n    @ObservedObject private var pool = ProxyPool.shared"
-    ]
-  ]
-}

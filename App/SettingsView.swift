@@ -97,6 +97,21 @@ struct SettingsView: View {
                         Text(goDiagnosisText)
                             .font(.caption)
                             .foregroundColor(info.reachable && info.enabled == false ? .orange : .secondary)
+                        if !LocationConfiguration.shared.upstreamProxy.isEmpty, ProxyHealthMonitor.shared.snapshot != nil {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(ProxyHealthMonitor.shared.latencyColor)
+                                    .frame(width: 8, height: 8)
+                                Text(ProxyHealthMonitor.shared.latencyText)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                            }
+                        } else if !LocationConfiguration.shared.upstreamProxy.isEmpty {
+                            Text("Latency: measured by a small HTTPS request through the proxy — run Stealth Check or wait for the next auto-test.")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
                     } else {
                         Text("Press Refresh to query the tunnel's Go proxy over TCP. The VPN must be connected.")
                             .font(.caption)
@@ -418,6 +433,8 @@ struct SettingsView: View {
     private func refreshGoStatus() {
         guard !goProbeRefreshing else { return }
         goProbeRefreshing = true
+        // Proxy latency: Refresh يقيس زمن الاستجابة عبر البروكسي أيضًا
+        ProxyHealthMonitor.shared.testIfConfigured()
         var request = URLRequest(url: URL(string: "http://127.0.0.1:8888/coords")!)
         request.timeoutInterval = 3
         URLSession.shared.dataTask(with: request) { data, _, error in

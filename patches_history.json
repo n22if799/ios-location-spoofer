@@ -1,0 +1,36 @@
+{
+  "pairs": [
+    [
+      "    @State private var showFavoritesSheet = false\n    @State private var showSettings = false\n    @State private var spoofingState: SpoofingState = .off",
+      "    @State private var showFavoritesSheet = false\n    @State private var showSettings = false\n    @State private var showHistory = false\n    @State private var spoofingState: SpoofingState = .off"
+    ],
+    [
+      "            Button(action: { showSettings = true }) {\n                Image(systemName: \"gearshape.fill\")\n                    .font(.title3)\n                    .foregroundColor(.primary)\n                    .padding(12)\n                    .background(.regularMaterial)\n                    .clipShape(Circle())\n            }",
+      "            Button(action: { showHistory = true }) {\n                Image(systemName: \"clock.arrow.circlepath\")\n                    .font(.title3)\n                    .foregroundColor(.purple)\n                    .padding(12)\n                    .background(.regularMaterial)\n                    .clipShape(Circle())\n            }\n            Button(action: { showSettings = true }) {\n                Image(systemName: \"gearshape.fill\")\n                    .font(.title3)\n                    .foregroundColor(.primary)\n                    .padding(12)\n                    .background(.regularMaterial)\n                    .clipShape(Circle())\n            }"
+    ],
+    [
+      "        .sheet(isPresented: $showSettings) {\n            SettingsView()\n                .presentationDetents([.large])\n        }",
+      "        .sheet(isPresented: $showSettings) {\n            SettingsView()\n                .presentationDetents([.large])\n        }\n        .sheet(isPresented: $showHistory) {\n            SessionHistoryView()\n        }"
+    ],
+    [
+      "        DiagLog.add(\"[verify] finished: name=\\(name), state→on, will stop VPN\")\n        if !name.isEmpty {\n            spoofingState = .on(name: name)",
+      "        DiagLog.add(\"[verify] finished: name=\\(name), state→on, will stop VPN\")\n        if !name.isEmpty {\n            spoofingState = .on(name: name)\n            // سجل الجلسات: التزييف صار نشطًا (الإحداثيات الأساسية في App Group)\n            if let coord = LocationConfiguration.shared.currentCoordinates {\n                SpoofSessionLog.shared.begin(name: name, latitude: coord.latitude, longitude: coord.longitude)\n            }"
+    ],
+    [
+      "    private func disableSpoofing() {\n        let oldName = currentLocationName\n\n        // 进入 pending(关闭中)\n        spoofingState = .pending(name: oldName, isClosing: true)",
+      "    private func disableSpoofing() {\n        let oldName = currentLocationName\n\n        // سجل الجلسات: الإيقاف بأمر المستخدم\n        SpoofSessionLog.shared.end(reason: \"Disabled by user\")\n\n        // 进入 pending(关闭中)\n        spoofingState = .pending(name: oldName, isClosing: true)"
+    ],
+    [
+      "                    DiagLog.add(\"[retry] restart attempts exhausted\")\n                    spoofingState = .failed(reason: reason ?? \"Coordinate confirmation timed out. Please retry.\")\n                    isSpoofing = false",
+      "                    DiagLog.add(\"[retry] restart attempts exhausted\")\n                    spoofingState = .failed(reason: reason ?? \"Coordinate confirmation timed out. Please retry.\")\n                    SpoofSessionLog.shared.end(reason: \"Failed: \\(reason ?? \"coordinate confirmation timed out\")\")\n                    isSpoofing = false"
+    ],
+    [
+      "                    DiagLog.add(\"[retry] connect attempts exhausted\")\n                    spoofingState = .failed(reason: errorMsg ?? \"unknown error\")\n                    isSpoofing = false\n                    showLocationSheet = false",
+      "                    DiagLog.add(\"[retry] connect attempts exhausted\")\n                    spoofingState = .failed(reason: errorMsg ?? \"unknown error\")\n                    SpoofSessionLog.shared.end(reason: \"Failed: \\(errorMsg ?? \"VPN start failed\")\")\n                    isSpoofing = false\n                    showLocationSheet = false"
+    ],
+    [
+      "            if !savedName.isEmpty && vpnConnected {\n                spoofingState = .on(name: savedName)\n            } else if !savedName.isEmpty && !vpnConnected {",
+      "            if !savedName.isEmpty && vpnConnected {\n                spoofingState = .on(name: savedName)\n                // سجل الجلسات: التزييف ما زال نشطًا بعد إعادة فتح التطبيق —\n                // إذا فُقدت الجلسة المفتوحة بين التشغيلات افتُرحت جلسة استئناف\n                if let coord = LocationConfiguration.shared.currentCoordinates {\n                    SpoofSessionLog.shared.resumeIfNeeded(name: savedName, latitude: coord.latitude, longitude: coord.longitude)\n                }\n            } else if !savedName.isEmpty && !vpnConnected {"
+    ]
+  ]
+}

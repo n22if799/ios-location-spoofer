@@ -4,7 +4,9 @@
 Every patches_*.json file at the repo root describes one batch:
   {"target": "App/SomeView.swift", "pairs": [[old, new], ...]}
 ("target" defaults to App/MapHomeView.swift for backward compatibility.)
-Idempotent: a pair whose new text is already present is skipped.
+Idempotent: old is checked FIRST (so shrinking replacements still apply when
+their old text is present), and a pair whose old text is gone but whose new
+text is already present is skipped.
 Exits non-zero if a pair matches neither old nor new (source drifted).
 """
 import json
@@ -23,12 +25,15 @@ def main() -> int:
         applied = 0
         skipped = 0
         for i, (old, new) in enumerate(data["pairs"]):
-            if new in src:
-                skipped += 1
-                continue
+            # old first: apply whenever the old text is present, even if the new
+            # text is also present (shrinking replacements); the new text is only
+            # a skip-marker once the old text is gone.
             if old in src:
                 src = src.replace(old, new, 1)
                 applied += 1
+                continue
+            if new in src:
+                skipped += 1
                 continue
             print(f"{pairs_file.name} pair {i}: NEITHER old nor new found (target {target.name} drifted). old starts: {old[:70]!r}")
             ok = False

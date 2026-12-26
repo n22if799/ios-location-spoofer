@@ -41,6 +41,14 @@ var spoofLon float64 = 0.0
 var spoofingEnabled bool = false
 var movementMode int = 0
 
+var routeActive bool = false
+var routeALat float64 = 0.0
+var routeALon float64 = 0.0
+var routeBLat float64 = 0.0
+var routeBLon float64 = 0.0
+var routeSpeedMps float64 = 0.0
+var routeStart time.Time
+
 // 诊断日志环形缓冲:最近 maxLogEntries 条 logEvent 调用,带时间戳。
 // drainlogs 导出函数返回缓冲内容(C 串)给 Tunnel→App 诊断面板,clear 缓冲。
 const maxLogEntries = 200
@@ -162,7 +170,8 @@ func golocationspoofer_startproxy(certData *C.char, keyData *C.char, lat C.doubl
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/coords" {
 				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprintf(w, `{"lat":%.9f,"lon":%.9f,"enabled":%t}`, spoofLat, spoofLon, spoofingEnabled)
+				effLat, effLon := effectiveCoords()
+				fmt.Fprintf(w, `{"lat":%.9f,"lon":%.9f,"enabled":%t,"elat":%.9f,"elon":%.9f}`, spoofLat, spoofLon, spoofingEnabled, effLat, effLon)
 				return
 			}
 			proxy.ServeHTTP(w, r)
@@ -205,6 +214,19 @@ func golocationspoofer_stopproxy(h C.uintptr_t) C.int {
 	return 0
 }
 
+//export golocationspoofer_setroute
+func golocationspoofer_setroute(aLat, aLon, bLat, bLon, speedMps C.double) C.int {
+	routeALat = float64(aLat)
+	routeALon = float64(aLon)
+	routeBLat = float64(bLat)
+	routeBLon = float64(bLon)
+	routeSpeedMps = float64(speedMps)
+	routeStart = time.Now()
+	routeActive = true
+	log.Printf("Route playback armed: A=(%.6f, %.6f) B=(%.6f, %.6f) speed=%.1f m/s", routeALat, routeALon, routeBLat, routeBLon, routeSpeedMps)
+	return 0
+}
+
 //export golocationspoofer_getcoords
 func golocationspoofer_getcoords() (lat, lon C.double, enabled C.int) {
 	var e C.int = 0
@@ -219,6 +241,8 @@ func golocationspoofer_getcoords() (lat, lon C.double, enabled C.int) {
 // position is smooth and survives tunnel restarts without shared state.
 // mode 1: gentle wander within ~±30m (two-sine Lissajous, normalized to radius).
 // mode 2: walking pace loop — circle of radius 60m traversed at ~1.4 m/s.
+// mode 3: route playback A → B at the configured speed, ping-pong back and
+//         forth forever (so attendance never sees the route end).
 func effectiveCoords() (float64, float64) {
 	if movementMode == 0 {
 		return spoofLat, spoofLon
@@ -244,6 +268,20 @@ func effectiveCoords() (float64, float64) {
 		omega := 1.4 / R
 		theta := omega*now + 0.35
 		return spoofLat + (R*math.Cos(theta))/metersLat, spoofLon + (R*math.Sin(theta))/metersLon
+	case 3: // route playback A → B (ping-pong)
+		if !routeActive {
+			return spoofLat, spoofLon
+		}
+		total := math.Hypot((routeBLat-routeALat)*metersLat, (routeBLon-routeALon)*metersLon)
+		if total < 1.0 || routeSpeedMps <= 0 {
+			return spoofLat, spoofLon
+		}
+		elapsed := time.Since(routeStart).Seconds()
+		frac := math.Mod(elapsed*routeSpeedMps/total, 2.0)
+		if frac > 1.0 {
+			frac = 2.0 - frac
+		}
+		return routeALat + (routeBLat-routeALat)*frac, routeALon + (routeBLon-routeALon)*frac
 	}
 	return spoofLat, spoofLon
 }

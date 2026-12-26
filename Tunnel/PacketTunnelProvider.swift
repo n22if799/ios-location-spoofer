@@ -40,7 +40,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // 上游代理(沙特)直接传给 Go,由 goproxy 注入(不能用环境变量,见 GoLocationSpoofer)。
         let upstream = configuration.upstreamProxy
 
-        // محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف, 2 = مشي — تُمرر لمكتبة Go.
+        // محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف, 2 = مشي, 3 = مسار A→B — تُمرر لمكتبة Go.
         let movementMode = configuration.movementMode
         os_log("Movement mode: %d", log: OSLog.default, type: .info, movementMode)
 
@@ -50,6 +50,21 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             os_log("Failed to start Go location spoofing proxy", log: OSLog.default, type: .error)
             completionHandler(error)
             return
+        }
+
+        // تسليح مسار A→B في Go عندما يكون وضع المسار مفعلاً (A = النقطة المزيفة الحالية).
+        if movementMode == 3, let aLat = lat, let aLon = lon,
+           configuration.routeBLat != 0 || configuration.routeBLon != 0 {
+            let speedMps = configuration.routeSpeedKmh / 3.6
+            if proxy.setRoute(
+                aLat: aLat, aLon: aLon,
+                bLat: configuration.routeBLat, bLon: configuration.routeBLon,
+                speedMps: speedMps
+            ) {
+                os_log("Route playback armed: A→B at %.1f m/s", log: OSLog.default, type: .info, speedMps)
+            } else {
+                os_log("Failed to arm route playback", log: OSLog.default, type: .error)
+            }
         }
 
         os_log("Go proxy started successfully", log: OSLog.default, type: .info)

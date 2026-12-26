@@ -35,6 +35,9 @@ class LocationConfiguration: ObservableObject {
         static let upstreamProxy = "proxy_upstream"
         static let savedUpstreams = "proxy_upstream_saved"
         static let movementMode = "movement_mode"
+        static let routeBLat = "route_b_lat"
+        static let routeBLon = "route_b_lon"
+        static let routeSpeedKmh = "route_speed_kmh"
     }
     
     private init() {
@@ -120,19 +123,46 @@ class LocationConfiguration: ObservableObject {
         savedUpstreamProxies = savedUpstreamProxies.filter { $0 != value }
     }
 
-    /// محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف (±30م), 2 = مشي بسرعة واقعية (حلقة).
+    /// محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف (±30م), 2 = مشي بسرعة واقعية, 3 = مسار A→B.
     /// يُقرأ في Tunnel عند بدء startProxy ويُمرر لمكتبة Go.
     var movementMode: Int {
         get {
             let v = userDefaults.integer(forKey: Keys.movementMode)
-            return (0...2).contains(v) ? v : 0
+            return (0...3).contains(v) ? v : 0
         }
         set {
-            let clamped = max(0, min(2, newValue))
+            let clamped = max(0, min(3, newValue))
             userDefaults.set(clamped, forKey: Keys.movementMode)
             userDefaults.synchronize()
 
             os_log("Movement mode updated: %d", log: OSLog.default, type: .info, clamped)
         }
+    }
+
+    /// نقطة B للمسار (خط عرض/طول)؛ 0 = غير محددة.
+    var routeBLat: Double {
+        get { userDefaults.double(forKey: Keys.routeBLat) }
+        set { userDefaults.set(newValue, forKey: Keys.routeBLat); userDefaults.synchronize() }
+    }
+
+    var routeBLon: Double {
+        get { userDefaults.double(forKey: Keys.routeBLon) }
+        set { userDefaults.set(newValue, forKey: Keys.routeBLon); userDefaults.synchronize() }
+    }
+
+    /// سرعة المسار كم/ساعة، الافتراضي 40.
+    var routeSpeedKmh: Double {
+        get {
+            let v = userDefaults.double(forKey: Keys.routeSpeedKmh)
+            return v > 0 ? v : 40.0
+        }
+        set { userDefaults.set(max(1, newValue), forKey: Keys.routeSpeedKmh); userDefaults.synchronize() }
+    }
+
+    /// يحفظ إعدادات المسار دفعة واحدة.
+    func setRoute(bLat: Double, bLon: Double, speedKmh: Double) {
+        routeBLat = bLat
+        routeBLon = bLon
+        routeSpeedKmh = speedKmh
     }
 }

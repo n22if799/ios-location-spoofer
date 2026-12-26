@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var wizardResult = ""
     @State private var wizardSaved = false
     @ObservedObject private var diagLog = DiagLog.shared
+    @ObservedObject private var pool = ProxyPool.shared
 
     var body: some View {
         NavigationView {
@@ -149,22 +150,39 @@ struct SettingsView: View {
                         }
                     }
 
-                    ForEach(savedUpstreams, id: \.self) { saved in
-                        HStack {
-                            Button(saved) {
-                                upstreamProxy = saved
-                                applyUpstreamProxy()
+                    Text("Proxy pool: the active proxy sits in the list below. If it fails its health check twice in a row while spoofing is active, the next enabled proxy takes over automatically (reconnect the VPN to apply).")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+
+                    ForEach(pool.entries) { entry in
+                        HStack(spacing: 8) {
+                            Toggle(isOn: Binding(
+                                get: { pool.isEnabled(entry.value) },
+                                set: { pool.setEnabled(entry.value, $0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.value)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                    Text(entry.value == LocationConfiguration.shared.upstreamProxy ? "Active" : (entry.enabled ? "Standby" : "Disabled"))
+                                        .font(.caption2)
+                                        .foregroundColor(entry.value == LocationConfiguration.shared.upstreamProxy ? .blue : .secondary)
+                                }
                             }
-                            .font(.caption)
-                            Spacer()
-                            Button(role: .destructive) {
-                                LocationConfiguration.shared.removeSavedUpstreamProxy(saved)
-                                savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
-                            } label: {
+                            Button(action: { pool.move(entry.value, up: true) }) {
+                                Image(systemName: "chevron.up")
+                            }
+                            .buttonStyle(.borderless)
+                            Button(action: { pool.move(entry.value, up: false) }) {
+                                Image(systemName: "chevron.down")
+                            }
+                            .buttonStyle(.borderless)
+                            Button(role: .destructive, action: { pool.remove(entry.value) }) {
                                 Image(systemName: "trash")
                             }
-                            .font(.caption)
+                            .buttonStyle(.borderless)
                         }
+                        .font(.caption)
                     }
                 }
 
@@ -253,6 +271,8 @@ struct SettingsView: View {
                 }
                 // Proxy health: فحص فوري عند الفتح لو بروكسي شمالي محفوظ
                 ProxyHealthMonitor.shared.testIfConfigured()
+                // Proxy pool: مزامنة القائمة مع البروكسي المحفوظ
+                ProxyPool.shared.syncWithSaved()
             }
             .sheet(isPresented: $wizardPresented) {
                 saudiProxyWizard
@@ -460,6 +480,7 @@ struct SettingsView: View {
                 LocationConfiguration.shared.upstreamProxy = normalized
                 LocationConfiguration.shared.addSavedUpstreamProxy(normalized)
                 savedUpstreams = LocationConfiguration.shared.savedUpstreamProxies
+                ProxyPool.shared.syncWithSaved()
                 LocationConfiguration.shared.proxyScope = .all
                 proxyScope = .all
                 wizardSaved = true

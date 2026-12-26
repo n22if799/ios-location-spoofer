@@ -34,6 +34,7 @@ class LocationConfiguration: ObservableObject {
         static let proxyScope = "proxy_scope"
         static let upstreamProxy = "proxy_upstream"
         static let savedUpstreams = "proxy_upstream_saved"
+        static let movementMode = "movement_mode"
     }
     
     private init() {
@@ -117,5 +118,21 @@ class LocationConfiguration: ObservableObject {
 
     func removeSavedUpstreamProxy(_ value: String) {
         savedUpstreamProxies = savedUpstreamProxies.filter { $0 != value }
+    }
+
+    /// محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف (±30م), 2 = مشي بسرعة واقعية (حلقة).
+    /// يُقرأ في Tunnel عند بدء startProxy ويُمرر لمكتبة Go.
+    var movementMode: Int {
+        get {
+            let v = userDefaults.integer(forKey: Keys.movementMode)
+            return (0...2).contains(v) ? v : 0
+        }
+        set {
+            let clamped = max(0, min(2, newValue))
+            userDefaults.set(clamped, forKey: Keys.movementMode)
+            userDefaults.synchronize()
+
+            os_log("Movement mode updated: %d", log: OSLog.default, type: .info, clamped)
+        }
     }
 }

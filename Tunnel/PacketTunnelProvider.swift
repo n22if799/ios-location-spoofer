@@ -40,8 +40,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // 上游代理(沙特)直接传给 Go,由 goproxy 注入(不能用环境变量,见 GoLocationSpoofer)。
         let upstream = configuration.upstreamProxy
 
+        // محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف, 2 = مشي — تُمرر لمكتبة Go.
+        let movementMode = configuration.movementMode
+        os_log("Movement mode: %d", log: OSLog.default, type: .info, movementMode)
+
         guard let proxy = goLocationSpoofer,
-              proxy.startProxy(lat: lat, lon: lon, upstream: upstream) else {
+              proxy.startProxy(lat: lat, lon: lon, upstream: upstream, movementMode: movementMode) else {
             let error = TunnelError.proxyServerFailed
             os_log("Failed to start Go location spoofing proxy", log: OSLog.default, type: .error)
             completionHandler(error)
@@ -100,7 +104,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         )
         ipv4Settings.excludedRoutes = [
             NEIPv4Route(destinationAddress: "192.168.0.0", subnetMask: "255.255.0.0"),
-            NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
+            NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.255.0.0"),
             NEIPv4Route(destinationAddress: "172.16.0.0", subnetMask: "255.240.0.0"),
         ]
 

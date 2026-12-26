@@ -32,6 +32,7 @@ class LocationConfiguration {
         static let longitude = "spoofed_longitude"
         static let proxyScope = "proxy_scope"
         static let upstreamProxy = "proxy_upstream"
+        static let movementMode = "movement_mode"
     }
 
     private init() {
@@ -83,6 +84,19 @@ class LocationConfiguration {
         get { userDefaults.string(forKey: Keys.upstreamProxy) ?? "" }
         set {
             userDefaults.set(newValue.trimmingCharacters(in: .whitespaces), forKey: Keys.upstreamProxy)
+            userDefaults.synchronize()
+        }
+    }
+
+    /// محاكاة الحركة: 0 = ثابت, 1 = انحراف لطيف (±30م), 2 = مشي بسرعة واقعية (حلقة).
+    var movementMode: Int {
+        get {
+            let v = userDefaults.integer(forKey: Keys.movementMode)
+            return (0...2).contains(v) ? v : 0
+        }
+        set {
+            let clamped = max(0, min(2, newValue))
+            userDefaults.set(clamped, forKey: Keys.movementMode)
             userDefaults.synchronize()
         }
     }

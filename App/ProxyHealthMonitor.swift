@@ -130,6 +130,8 @@ final class ProxyHealthMonitor: ObservableObject {
                 DiagLog.add("[proxy-health] status unchanged: \(next.status.rawValue) (\(self.describe(next)))")
             }
             self.save(next)
+            // مجموعة البروكسي: عدّاد الفشل المتتالي + التبديل التلقائي عند فشلين
+            ProxyPool.shared.noteHealth(next.status, forUpstream: upstream)
             self.testing = false
         }
     }

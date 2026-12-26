@@ -36,6 +36,20 @@ struct SettingsView: View {
                     }
                 }
 
+                // Geo-fence alert: فحص هادئ للموقع الحقيقي كل 10 دقائق بينما التزييف نشط
+                Section(header: Text("Alerts"),
+                        footer: Text("While spoofing is active, quietly checks your real GPS every 10 minutes. If you move more than 50 km from the spoofed point, you get a local notification — at most one per hour. Off by default.")) {
+                    Toggle(isOn: Binding(
+                        get: { UserDefaults.standard.bool(forKey: "geofence_alert_enabled") },
+                        set: { GeoFenceMonitor.shared.setEnabled($0) }
+                    )) {
+                        Label("Leaving-area alert", systemImage: "bell")
+                    }
+                    Text(GeoFenceMonitor.shared.statusText)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
                 // 诊断信息
                 Section("Diagnostics (use when contacting support)") {
                     diagnosticRow(label: "VPN Status", value: vpnStatusText)

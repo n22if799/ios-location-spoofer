@@ -8,7 +8,7 @@ final class ProxyHealthMonitor: ObservableObject {
     static let shared = ProxyHealthMonitor()
 
     private let interval: TimeInterval = 900  // 15 دقيقة
-    private let slowThresholdSeconds: TimeInterval = 5.0
+    private let slowThresholdSeconds: TimeInterval = 0.8  // 800 ms — فوقها تُعتبر Slow
 
     enum Status: String, Codable {
         case saudi
@@ -146,6 +146,31 @@ final class ProxyHealthMonitor: ObservableObject {
     }
 
     // MARK: - العرض في الإعدادات
+
+    /// لون النقطة حسب تدرّج زمن الاستجابة (الهدف 481247e3): أخضر <300 ms، أصفر <800 ms، أحمر فوقها أو Down.
+    var latencyColor: Color {
+        guard let s = snapshot, s.status != .down, s.status != .untested else {
+            return snapshot?.status == .down ? .red : .gray
+        }
+        if s.elapsedMs < 300 { return .green }
+        if s.elapsedMs < 800 { return .yellow }
+        return .red
+    }
+
+    /// سطر الحالة مع زمن الاستجابة: "Saudi ✓ Riyadh — 180 ms".
+    var latencyText: String {
+        guard let s = snapshot else { return "No proxy test yet" }
+        switch s.status {
+        case .saudi:
+            return "Saudi ✓ \(s.city) — \(s.elapsedMs) ms"
+        case .slow:
+            return "Saudi ✓ (slow) \(s.city) — \(s.elapsedMs) ms"
+        case .down:
+            return "Down ✗ — \(s.message)"
+        case .untested:
+            return "Not tested yet"
+        }
+    }
 
     var dotColor: Color {
         switch snapshot?.status {

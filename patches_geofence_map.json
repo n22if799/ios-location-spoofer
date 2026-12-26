@@ -1,0 +1,25 @@
+{
+  "target": "App/MapHomeView.swift",
+  "pairs": [
+    [
+      "            if let coord = LocationConfiguration.shared.currentCoordinates {\n                SpoofSessionLog.shared.begin(name: name, latitude: coord.latitude, longitude: coord.longitude)\n            }",
+      "            if let coord = LocationConfiguration.shared.currentCoordinates {\n                SpoofSessionLog.shared.begin(name: name, latitude: coord.latitude, longitude: coord.longitude)\n            }\n            // Geo-fence: ابدأ مراقبة الابتعاد بهدوء إذا كان الخيار مفعلًا\n            GeoFenceMonitor.shared.startIfSpoofing()"
+    ],
+    [
+      "        // سجل الجلسات: الإيقاف بأمر المستخدم\n        SpoofSessionLog.shared.end(reason: \"Disabled by user\")",
+      "        // سجل الجلسات: الإيقاف بأمر المستخدم\n        SpoofSessionLog.shared.end(reason: \"Disabled by user\")\n        // Geo-fence: أوقف مراقبة الابتعاد\n        GeoFenceMonitor.shared.stop()"
+    ],
+    [
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(reason ?? \"coordinate confirmation timed out\")\")\n                    isSpoofing = false",
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(reason ?? \"coordinate confirmation timed out\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false"
+    ],
+    [
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(errorMsg ?? \"VPN start failed\")\")\n                    isSpoofing = false\n                    showLocationSheet = false",
+      "                    SpoofSessionLog.shared.end(reason: \"Failed: \\(errorMsg ?? \"VPN start failed\")\")\n                    GeoFenceMonitor.shared.stop()\n                    isSpoofing = false\n                    showLocationSheet = false"
+    ],
+    [
+      "                if let coord = LocationConfiguration.shared.currentCoordinates {\n                    SpoofSessionLog.shared.resumeIfNeeded(name: savedName, latitude: coord.latitude, longitude: coord.longitude)\n                }",
+      "                if let coord = LocationConfiguration.shared.currentCoordinates {\n                    SpoofSessionLog.shared.resumeIfNeeded(name: savedName, latitude: coord.latitude, longitude: coord.longitude)\n                }\n                // Geo-fence: مزامنة حالة المراقبة مع حالة التزييف عند فتح التطبيق\n                GeoFenceMonitor.shared.syncWithSpoofingState()"
+    ]
+  ]
+}

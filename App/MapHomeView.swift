@@ -114,6 +114,7 @@ struct MapHomeView: View {
     @State private var interceptionTick = 0
     @State private var showVerifySheet = false
     @State private var confirmRetryCancelled = false
+    @State private var movementMode: Int = LocationConfiguration.shared.movementMode
     @State private var currentLocationName: String = UserDefaults.standard.string(forKey: "currentLocationName") ?? ""
     @State private var vpnConnected: Bool = false
     @State private var vpnStatus: NEVPNStatus = .invalid
@@ -225,6 +226,7 @@ struct MapHomeView: View {
             loadSavedLocations()
             loadRecentLocations()
             confirmRetryCancelled = false
+            movementMode = LocationConfiguration.shared.movementMode
             // 启动时单次定位到用户真实位置,移地图镜头过去(失败/拒权保持默认)
             locationFetcher.onLocation = { coord in
                 lastKnownUserCoord = coord
@@ -488,6 +490,26 @@ struct MapHomeView: View {
                     }
                 }
                 Spacer()
+            }
+
+            // Movement simulation: applied at Set Location / VPN reconnect
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Movement")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("Movement", selection: $movementMode) {
+                    Text("Frozen").tag(0)
+                    Text("Gentle drift ±30m").tag(1)
+                    Text("Walking pace").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: movementMode) { _, newValue in
+                    LocationConfiguration.shared.movementMode = newValue
+                    DiagLog.add("[Movement] mode → \(newValue) — applied on next Set Location or VPN reconnect")
+                }
+                Text("Applied when you tap Set Location or reconnect the VPN.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }
 
             // 手动输入坐标:README 承诺的功能 — 可精准定位到具体建筑/门口,

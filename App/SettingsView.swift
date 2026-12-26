@@ -17,7 +17,6 @@ struct SettingsView: View {
     @State private var wizardSaved = false
     @ObservedObject private var diagLog = DiagLog.shared
     @ObservedObject private var pool = ProxyPool.shared
-    @ObservedObject private var pool = ProxyPool.shared
 
     var body: some View {
         NavigationView {

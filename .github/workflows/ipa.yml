@@ -13,11 +13,9 @@ concurrency:
 jobs:
   build:
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-26]
-    runs-on: ${{ matrix.runner }}
+    # نظام واحد فقط: نقص سعة runners عند GitHub كان يُلغي بناء المصفوفة الثنائية
+    # (نظامان = ضعف الطلب) — نظام واحد يضاعف فرصة الحصول على runner.
+    runs-on: macos-15
     permissions:
       contents: write
     steps:
@@ -60,7 +58,7 @@ jobs:
           zip -qry location-spoofer-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: location-spoofer-ipa-${{ matrix.runner }}
+          name: location-spoofer-ipa
           path: location-spoofer-unsigned.ipa
       - name: Upload IPA to GitHub release
         env:
@@ -88,4 +86,4 @@ jobs:
               || gh release create unsigned-ipa "$LOG" --title "Unsigned IPA build" --notes "diagnostics run ${{ github.run_id }}"
             echo "::error title=Build log::release asset $LOG"
           fi
-          # retry trigger 3
+          # retry trigger 2

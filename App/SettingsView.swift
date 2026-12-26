@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var wizardSaved = false
     @ObservedObject private var diagLog = DiagLog.shared
     @ObservedObject private var pool = ProxyPool.shared
+    @ObservedObject private var pool = ProxyPool.shared
 
     var body: some View {
         NavigationView {
@@ -153,18 +154,6 @@ struct SettingsView: View {
                         }
                         .foregroundColor(.blue)
                     }
-                    if !LocationConfiguration.shared.upstreamProxy.isEmpty, let health = ProxyHealthMonitor.shared.snapshot {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(health.status == .saudi ? Color.green : (health.status == .slow ? Color.yellow : (health.status == .down ? Color.red : Color.gray)))
-                                .frame(width: 8, height: 8)
-                            Text(ProxyHealthMonitor.shared.displayText)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                    }
-
                     Text("Proxy pool: the active proxy sits in the list below. If it fails its health check twice in a row while spoofing is active, the next enabled proxy takes over automatically (reconnect the VPN to apply).")
                         .font(.caption2)
                         .foregroundColor(.secondary)

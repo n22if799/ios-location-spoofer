@@ -137,6 +137,18 @@ struct SettingsView: View {
                         }
                         .foregroundColor(.blue)
                     }
+                    if !LocationConfiguration.shared.upstreamProxy.isEmpty, let health = ProxyHealthMonitor.shared.snapshot {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(health.status == .saudi ? Color.green : (health.status == .slow ? Color.yellow : (health.status == .down ? Color.red : Color.gray)))
+                                .frame(width: 8, height: 8)
+                            Text(ProxyHealthMonitor.shared.displayText)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                        }
+                    }
+
                     ForEach(savedUpstreams, id: \.self) { saved in
                         HStack {
                             Button(saved) {
@@ -239,6 +251,8 @@ struct SettingsView: View {
                 if ContentView.vpnManager?.connection.status == .connected {
                     refreshGoStatus()
                 }
+                // Proxy health: فحص فوري عند الفتح لو بروكسي شمالي محفوظ
+                ProxyHealthMonitor.shared.testIfConfigured()
             }
             .sheet(isPresented: $wizardPresented) {
                 saudiProxyWizard

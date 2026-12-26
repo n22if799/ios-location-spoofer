@@ -296,6 +296,8 @@ struct MapHomeView: View {
                 }
                 // Geo-fence: مزامنة حالة المراقبة مع حالة التزييف عند فتح التطبيق
                 GeoFenceMonitor.shared.syncWithSpoofingState()
+                // Proxy health: مزامنة حالة المراقبة عند فتح التطبيق
+                ProxyHealthMonitor.shared.syncWithSpoofingState()
             } else if !savedName.isEmpty && !vpnConnected {
                 spoofingState = .off
             } else {
@@ -1283,6 +1285,7 @@ struct MapHomeView: View {
                     spoofingState = .failed(reason: reason ?? "Coordinate confirmation timed out. Please retry.")
                     SpoofSessionLog.shared.end(reason: "Failed: \(reason ?? "coordinate confirmation timed out")")
                     GeoFenceMonitor.shared.stop()
+                    ProxyHealthMonitor.shared.stop()
                     isSpoofing = false
                 }
             }
@@ -1321,6 +1324,7 @@ struct MapHomeView: View {
                     spoofingState = .failed(reason: errorMsg ?? "unknown error")
                     SpoofSessionLog.shared.end(reason: "Failed: \(errorMsg ?? "VPN start failed")")
                     GeoFenceMonitor.shared.stop()
+                    ProxyHealthMonitor.shared.stop()
                     isSpoofing = false
                     showLocationSheet = false
                 }
@@ -1341,6 +1345,8 @@ struct MapHomeView: View {
             }
             // Geo-fence: ابدأ مراقبة الابتعاد بهدوء إذا كان الخيار مفعلًا
             GeoFenceMonitor.shared.startIfSpoofing()
+            // Proxy health: راقب صحة البروكسي الشمالي كل 15 دقيقة بينما التزييف نشط
+            ProxyHealthMonitor.shared.startIfSpoofing()
             // 镜头移到伪装位置,用户直观看到"已生效"
             if let target = spoofedDisplayCoord {
                 lastKnownUserCoord = target  // 让"回到我的位置"按钮跳到伪装坐标
@@ -1547,6 +1553,8 @@ struct MapHomeView: View {
         SpoofSessionLog.shared.end(reason: "Disabled by user")
         // Geo-fence: أوقف مراقبة الابتعاد
         GeoFenceMonitor.shared.stop()
+        // Proxy health: أوقف مراقبة الصحة
+        ProxyHealthMonitor.shared.stop()
 
         // 进入 pending(关闭中)
         spoofingState = .pending(name: oldName, isClosing: true)

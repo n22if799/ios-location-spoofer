@@ -1288,6 +1288,7 @@ struct MapHomeView: View {
                     SpoofSessionLog.shared.end(reason: "Failed: \(reason ?? "coordinate confirmation timed out")")
                     GeoFenceMonitor.shared.stop()
                     ProxyHealthMonitor.shared.stop()
+                    LiveActivityManager.shared.endActivity()
                     isSpoofing = false
                 }
             }
@@ -1327,6 +1328,7 @@ struct MapHomeView: View {
                     SpoofSessionLog.shared.end(reason: "Failed: \(errorMsg ?? "VPN start failed")")
                     GeoFenceMonitor.shared.stop()
                     ProxyHealthMonitor.shared.stop()
+                    LiveActivityManager.shared.endActivity()
                     isSpoofing = false
                     showLocationSheet = false
                 }
@@ -1354,6 +1356,11 @@ struct MapHomeView: View {
                 shared.set(true, forKey: "widget_spoofing_active")
                 shared.set(name, forKey: "widget_spoofing_name")
             }
+            // Live Activity: ابدأ عرض الجلسة على الـ Dynamic Island وقفل الشاشة
+            LiveActivityManager.shared.startActivity(
+                locationName: name,
+                proxyStatus: LocationConfiguration.shared.upstreamProxy.isEmpty ? "Direct" : LocationConfiguration.shared.upstreamProxy
+            )
             // 镜头移到伪装位置,用户直观看到"已生效"
             if let target = spoofedDisplayCoord {
                 lastKnownUserCoord = target  // 让"回到我的位置"按钮跳到伪装坐标
@@ -1572,6 +1579,8 @@ struct MapHomeView: View {
                 shared.set(last.longitude, forKey: "widget_last_lon")
             }
         }
+        // Live Activity: أنهِ عرض الجلسة
+        LiveActivityManager.shared.endActivity()
 
         // 进入 pending(关闭中)
         spoofingState = .pending(name: oldName, isClosing: true)

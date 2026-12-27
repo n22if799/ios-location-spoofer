@@ -29,6 +29,9 @@ targets:
       - path: App
         excludes:
           - "**/.DS_Store"
+      - path: Shared
+        excludes:
+          - "**/.DS_Store"
       - path: Resources
         excludes:
           - "**/.DS_Store"
@@ -105,6 +108,9 @@ targets:
     platform: iOS
     sources:
       - path: Widget
+        excludes:
+          - '**/.DS_Store'
+      - path: Shared
         excludes:
           - '**/.DS_Store'
     settings:

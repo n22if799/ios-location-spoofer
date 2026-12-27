@@ -51,6 +51,17 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                 }
 
+                // Auto-reconnect on network change (on by default)
+                Section(header: Text("Network"),
+                        footer: Text("While spoofing is active, watches for network changes (Wi-Fi ↔ cellular). If the tunnel drops, the VPN is reconnected with the last coordinates and the verification check re-runs automatically.")) {
+                    Toggle(isOn: Binding(
+                        get: { NetworkReconnectMonitor.isAutoReconnectEnabled },
+                        set: { NetworkReconnectMonitor.setAutoReconnectEnabled($0) }
+                    )) {
+                        Label("Auto-reconnect on network change", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+
                 // 诊断信息
                 Section("Diagnostics (use when contacting support)") {
                     diagnosticRow(label: "VPN Status", value: vpnStatusText)

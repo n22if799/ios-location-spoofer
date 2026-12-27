@@ -1,0 +1,9 @@
+{
+  "target": "App/MapHomeView.swift",
+  "pairs": [
+    [
+      "    // 状态文案(MapHomeView 内重写,不动 SpoofingState.swift)\n    private var statusPrimaryText: String {\n        switch spoofingState {\n        case .off: return \"Select a location to start spoofing\"\n        case .pending(_, let isClosing): return isClosing ? \"Disabling…\" : \"Activating…\"\n        case .on(let name): return \"Active: \\(name)\"\n        case .failed(let reason): return \"Failed: \\(reason)\"\n        }\n    }\n\n    private var statusSubText: String? {\n        if case .pending = spoofingState { return \"Please restart Location Services\" }\n        return nil\n    }",
+      "    // 状态文案(MapHomeView 内重写,不动 SpoofingState.swift) — مُعرَّبة عبر L10nTr\n    private var statusPrimaryText: String {\n        switch spoofingState {\n        case .off: return L10nTr(\"Select a location to start spoofing\")\n        case .pending(_, let isClosing): return L10nTr(isClosing ? \"Disabling…\" : \"Activating…\")\n        case .on(let name): return \"\\(L10nTr(\"Active\")): \\(name)\"\n        case .failed(let reason): return \"\\(L10nTr(\"Failed\")): \\(reason)\"\n        }\n    }\n\n    private var statusSubText: String? {\n        if case .pending = spoofingState { return L10nTr(\"Please restart Location Services\") }\n        return nil\n    }"
+    ]
+  ]
+}

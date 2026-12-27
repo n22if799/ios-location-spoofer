@@ -306,11 +306,6 @@ struct MapHomeView: View {
                     reconnectMonitor.onChange = handleNetworkChange
                     reconnectMonitor.start()
                 }
-                // Auto-reconnect: راقب تغيّر الشبكة بينما التزييف نشط والمفتاح مفعل
-                if NetworkReconnectMonitor.isAutoReconnectEnabled, case .on = spoofingState {
-                    reconnectMonitor.onChange = handleNetworkChange
-                    reconnectMonitor.start()
-                }
             } else if !savedName.isEmpty && !vpnConnected {
                 spoofingState = .off
             } else {
@@ -1596,8 +1591,6 @@ struct MapHomeView: View {
         LiveActivityManager.shared.endActivity()
         // Auto-reconnect: أوقف مراقبة الشبكة
         reconnectMonitor.stop()
-        // Auto-reconnect: أوقف مراقبة الشبكة
-        reconnectMonitor.stop()
 
         // 进入 pending(关闭中)
         spoofingState = .pending(name: oldName, isClosing: true)
@@ -1678,34 +1671,6 @@ struct MapHomeView: View {
     private func deleteFavorite(_ saved: SavedLocation) {
         savedLocations.removeAll { $0.id == saved.id }
         saveSavedLocations()
-    }
-
-    /// Auto-reconnect: عند تغيّر الشبكة أثناء جلسة نشطة — إن كان النفق قد سقط
-    /// أعيد تشغيله بالإحداثيات الأخيرة (ما زالت في App Group) ثم يُعاد فحص التحقق عبر TCP.
-    private func handleNetworkChange(_ path: NWPath) {
-        guard NetworkReconnectMonitor.isAutoReconnectEnabled else { return }
-        guard case .on = spoofingState else {
-            DiagLog.add("[reconnect] network change ignored (spoofing not active)")
-            return
-        }
-        guard path.status == .satisfied else {
-            DiagLog.add("[reconnect] network change ignored (no network yet)")
-            return
-        }
-        guard vpnStatus != .connected else {
-            DiagLog.add("[reconnect] network changed but tunnel still connected — nothing to do")
-            return
-        }
-        guard let coord = LocationConfiguration.shared.currentCoordinates else {
-            DiagLog.add("[reconnect] tunnel dropped but no stored coordinates")
-            return
-        }
-        guard !isSpoofing else {
-            DiagLog.add("[reconnect] another activation flow already running")
-            return
-        }
-        DiagLog.add("[reconnect] tunnel dropped after network change — reconnecting with last coordinates")
-        restartVPNWithRetry(expectedLat: coord.latitude, expectedLon: coord.longitude)
     }
 
     /// Auto-reconnect: عند تغيّر الشبكة أثناء جلسة نشطة — إن كان النفق قد سقط

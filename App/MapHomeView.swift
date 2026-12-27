@@ -506,18 +506,18 @@ struct MapHomeView: View {
         .padding(.horizontal, 16)
     }
 
-    // 状态文案(MapHomeView 内重写,不动 SpoofingState.swift)
+    // 状态文案(MapHomeView 内重写,不动 SpoofingState.swift) — مُعرَّبة عبر L10nTr
     private var statusPrimaryText: String {
         switch spoofingState {
-        case .off: return "Select a location to start spoofing"
-        case .pending(_, let isClosing): return isClosing ? "Disabling…" : "Activating…"
-        case .on(let name): return "Active: \(name)"
-        case .failed(let reason): return "Failed: \(reason)"
+        case .off: return L10nTr("Select a location to start spoofing")
+        case .pending(_, let isClosing): return L10nTr(isClosing ? "Disabling…" : "Activating…")
+        case .on(let name): return "\(L10nTr("Active")): \(name)"
+        case .failed(let reason): return "\(L10nTr("Failed")): \(reason)"
         }
     }
 
     private var statusSubText: String? {
-        if case .pending = spoofingState { return "Please restart Location Services" }
+        if case .pending = spoofingState { return L10nTr("Please restart Location Services") }
         return nil
     }
     private var indicatorColor: Color {

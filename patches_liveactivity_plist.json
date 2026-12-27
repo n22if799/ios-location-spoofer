@@ -1,9 +1,0 @@
-{
-  "target": "Resources/Info.plist",
-  "pairs": [
-    [
-      "    <key>LSRequiresIPhoneOS</key>\n    <true/>\n    <key>UIFileSharingEnabled</key>",
-      "    <key>LSRequiresIPhoneOS</key>\n    <true/>\n    <key>NSSupportsLiveActivities</key>\n    <true/>\n    <key>UIFileSharingEnabled</key>"
-    ]
-  ]
-}

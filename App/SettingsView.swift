@@ -62,6 +62,19 @@ struct SettingsView: View {
                     }
                 }
 
+                // Language (system / English / Arabic with RTL)
+                Section(header: Text("Language"),
+                        footer: Text("Arabic flips the layout to right-to-left. Fully applied after reopening the app.")) {
+                    Picker("App language", selection: Binding(
+                        get: { LanguageSettings.shared.choice },
+                        set: { LanguageSettings.shared.choice = $0 }
+                    )) {
+                        ForEach(LanguageChoice.allCases, id: \.self) { choice in
+                            Text(choice.displayName).tag(choice)
+                        }
+                    }
+                }
+
                 // 诊断信息
                 Section("Diagnostics (use when contacting support)") {
                     diagnosticRow(label: "VPN Status", value: vpnStatusText)

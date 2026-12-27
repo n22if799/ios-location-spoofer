@@ -1,0 +1,9 @@
+{
+  "target": "App/SettingsView.swift",
+  "pairs": [
+    [
+      "                    Text(GeoFenceMonitor.shared.statusText)\n                        .font(.caption)\n                        .foregroundColor(.secondary)\n                }\n\n                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {",
+      "                    Text(GeoFenceMonitor.shared.statusText)\n                        .font(.caption)\n                        .foregroundColor(.secondary)\n                }\n\n                // Auto-reconnect on network change (on by default)\n                Section(header: Text(\"Network\"),\n                        footer: Text(\"While spoofing is active, watches for network changes (Wi-Fi ↔ cellular). If the tunnel drops, the VPN is reconnected with the last coordinates and the verification check re-runs automatically.\")) {\n                    Toggle(isOn: Binding(\n                        get: { NetworkReconnectMonitor.isAutoReconnectEnabled },\n                        set: { NetworkReconnectMonitor.setAutoReconnectEnabled($0) }\n                    )) {\n                        Label(\"Auto-reconnect on network change\", systemImage: \"arrow.triangle.2.circlepath\")\n                    }\n                }\n\n                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {"
+    ]
+  ]
+}

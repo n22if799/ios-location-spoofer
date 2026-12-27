@@ -1,0 +1,2 @@
+/* English localization — keys are the English literals, so an empty table
+   falls back to the key itself. Kept so AppleLanguages = en resolves en.lproj. */

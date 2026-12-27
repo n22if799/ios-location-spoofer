@@ -1,0 +1,205 @@
+/* Location Spoofer — Arabic localization (ar.lproj)
+   Keys are the English UI literals. Log lines stay English (see CLAUDE.md). */
+
+/* Generic */
+"OK" = "حسنًا";
+"Cancel" = "إلغاء";
+"Done" = "تم";
+"Delete" = "حذف";
+"Close" = "إغلاق";
+"Run" = "تشغيل";
+"Use" = "استخدام";
+"Save" = "حفظ";
+"Saved" = "تم الحفظ";
+"Refresh" = "تحديث";
+"Copied" = "تم النسخ";
+"Reset" = "إعادة تعيين";
+"Delete All" = "حذف الكل";
+"Clear All" = "مسح الكل";
+
+/* Map status */
+"Select a location to start spoofing" = "اختر موقعًا لبدء التزييف";
+"Disabling…" = "جارٍ الإيقاف…";
+"Activating…" = "جارٍ التفعيل…";
+"Active" = "نشط";
+"Failed" = "فشل";
+"Please restart Location Services" = "أعد تشغيل خدمة الموقع من فضلك";
+
+/* Map bottom card */
+"Disable" = "إيقاف";
+"Disable Spoofing" = "إيقاف التزييف";
+"Spoofing will be disabled. After disabling, restart Location Services once for your real location to return." = "سيُوقف التزييف. بعد الإيقاف، أعد تشغيل خدمة الموقع مرة واحدة ليعود موقعك الحقيقي.";
+"Set Location" = "تعيين الموقع";
+"Search a place or tap the map" = "ابحث عن مكان أو المس الخريطة";
+"Or enter exact coordinates" = "أو أدخل إحداثيات دقيقة";
+"Latitude (-90…90)" = "خط العرض (-90…90)";
+"Longitude (-180…180)" = "خط الطول (-180…180)";
+"Enter a valid latitude (-90…90) and longitude (-180…180)" = "أدخل خط عرض صالحًا (-90…90) وخط طولًا صالحًا (-180…180)";
+"Unknown location" = "موقع غير معروف";
+"Unknown place" = "مكان غير معروف";
+
+/* Restart guides */
+"Final step" = "الخطوة الأخيرة";
+"Turn Location Services off and back on" = "أطفئ خدمة الموقع ثم أعد تشغيلها";
+"On iOS 26 or later, restart the whole device after this — the system caches the old location and toggling alone is not enough." = "على iOS 26 أو الأحدث، أعد تشغيل الجهاز كاملًا بعد هذه الخطوة — النظام يخزّن الموقع القديم، وإطفاء الخدمة وحده لا يكفي.";
+"① Open iPhone Settings" = "① افتح إعدادات الآيفون";
+"② Tap Privacy & Security" = "② انقر الخصوصية والأمان";
+"③ Tap Location Services" = "③ انقر خدمة الموقع";
+"④ Turn off Location Services" = "④ أطفئ خدمة الموقع";
+"⑤ Wait 3 seconds" = "⑤ انتظر 3 ثوانٍ";
+"⑥ Turn Location Services back on" = "⑥ شغّل خدمة الموقع من جديد";
+"Spoofing disabled" = "تم إيقاف التزييف";
+"Final step: restart Location Services for your real location to return" = "الخطوة الأخيرة: أعد تشغيل خدمة الموقع ليعود موقعك الحقيقي";
+"Follow these steps:" = "اتبع هذه الخطوات:";
+
+/* Favorites */
+"Recent" = "الأحدث";
+"Favorites" = "المفضلة";
+"No saved locations yet" = "لا مواقع محفوظة بعد";
+"Saved Locations" = "المواقع المحفوظة";
+
+/* Verification sheet */
+"Verification" = "قائمة التحقق";
+"The live checks need the VPN connected. Item 3 is a manual confirmation — on iOS 26+ the system caches the old location until a full device restart, toggling Location Services alone is not enough." = "الفحوصات الحية تحتاج اتصال VPN. البند الثالث تأكيد يدوي — على iOS 26+ يخزّن النظام الموقع القديم حتى إعادة تشغيل الجهاز كاملًا، وإطفاء خدمة الموقع وحده لا يكفي.";
+"Tunnel holds spoofing coordinates (TCP)" = "النفق يحمل إحداثيات التزييف (TCP)";
+"Apple location interception (MITM, TLS OK)" = "اعتراض موقع Apple (MITM، TLS سليم)";
+"Exit IP is Saudi" = "عنوان الخروج سعودي";
+"Device fully restarted" = "أعدت تشغيل الجهاز كاملًا";
+"Maps shows the spoofed city" = "الخرائط تعرض المدينة المنتحلة";
+"Open Maps" = "افتح الخرائط";
+"It's correct" = "صحيح";
+"I restarted it" = "أعدت تشغيله";
+"Done — activate spoofing" = "تم — تفعيل التزييف";
+"Failing items tell you exactly what is blocking آمـر — fix them, re-run, then finish. Finishing activates spoofing and stops the VPN." = "بنود الفشل تخبرك بالضبط بما يمنع آمـر — أصلحها، أعد الفحص، ثم أنهِ. الإنهاء يفعّل التزييف ويوقف الـ VPN.";
+
+/* Spoof History */
+"Spoof History" = "سجل الجلسات";
+"Summary" = "الملخص";
+"Sessions" = "الجلسات";
+"This week" = "هذا الأسبوع";
+"This month" = "هذا الشهر";
+"Most-used location" = "أكثر موقع استخدامًا";
+"No sessions yet" = "لا جلسات بعد";
+"Sessions are recorded when spoofing is confirmed active and closed when you disable it or it fails." = "تُسجَّل الجلسات عند تأكيد نشاط التزييف، وتُغلق عند إيقافه أو فشله.";
+"Delete all session history?" = "حذف كل سجل الجلسات؟";
+"Session" = "جلسة";
+"Details" = "التفاصيل";
+"Location" = "الموقع";
+"Status" = "الحالة";
+"Started" = "البداية";
+"Ended" = "النهاية";
+"Duration" = "المدة";
+"Coordinates" = "الإحداثيات";
+"Proxy" = "البروكسي";
+"End reason" = "سبب النهاية";
+"Active now" = "نشطة الآن";
+
+/* Settings — sections */
+"Settings" = "الإعدادات";
+"About" = "حول التطبيق";
+"Version" = "الإصدار";
+"Build" = "البناء";
+"Diagnostics (use when contacting support)" = "التشخيص (تُستخدم عند التواصل مع الدعم)";
+"VPN Status" = "حالة الـ VPN";
+"Certificate Status" = "حالة الشهادة";
+"Current Spoofed Location" = "الموقع المنتحل الحالي";
+"Current Coordinates" = "الإحداثيات الحالية";
+"Initial Setup" = "الإعداد الأولي";
+"Proxy Scope" = "نطاق البروكسي";
+"Upstream Proxy" = "البروكسي الشمالي";
+"Copy Diagnostics (incl. flow logs)" = "نسخ التشخيص (مع سجلات التدفق)";
+"Go Proxy (tunnel live status)" = "بروكسي Go (حالة النفق الحية)";
+"Go proxy" = "بروكسي Go";
+"Spoofing in tunnel" = "التزييف في النفق";
+"Tunnel coordinates" = "إحداثيات النفق";
+"Press Refresh to query the tunnel's Go proxy over TCP. The VPN must be connected." = "اضغط تحديث للاستعلام عن بروكسي Go في النفق عبر TCP. يجب أن يكون الـ VPN متصلًا.";
+"Latency: measured by a small HTTPS request through the proxy — run Stealth Check or wait for the next auto-test." = "زمن الاستجابة: يُقاس بطلب HTTPS صغير عبر البروكسي — شغّل فحص التخفي أو انتظر الفحص التلقائي التالي.";
+"Saudi proxy setup wizard" = "معالج البروكسي السعودي";
+"Apply proxy to" = "تطبيق البروكسي على";
+"Apple location only (stealth)" = "موقع Apple فقط (تخفٍّ)";
+"All traffic (legacy)" = "كل حركة المرور (قديم)";
+"Saudi Proxy Setup" = "إعداد البروكسي السعودي";
+"Why a Saudi proxy?" = "لماذا بروكسي سعودي؟";
+"Proxy details" = "تفضيلات البروكسي";
+"user:pass@host:port or host:port" = "user:pass@host:port أو host:port";
+"Test & Save" = "اختبار وحفظ";
+"Testing…" = "جارٍ الاختبار…";
+"Proxy saved — Proxy Scope switched to All traffic" = "حُفظ البروكسي — نُقل نطاق البروكسي إلى كل حركة المرور";
+"Disconnect VPN now" = "فصل الـ VPN الآن";
+"Proxy pool: the active proxy sits in the list below. If it fails its health check twice in a row while spoofing is active, the next enabled proxy takes over automatically (reconnect the VPN to apply)." = "مجموعة البروكسي: البروكسي النشط في القائمة أدناه. إذا فشل في فحص الصحة مرتين متتاليتين بينما التزييف نشط، يتولى البديل المفعّل تلقائيًا (أعد توصيل الـ VPN للتطبيق).";
+"Stealth Check" = "فحص التخفي";
+"Run Exposure Check" = "تشغيل فحص التعرض";
+"Run Self Test" = "تشغيل الاختبار الذاتي";
+"Run MITM Test" = "تشغيل اختبار MITM";
+"Fetch Go Proxy Logs (IPC)" = "جلب سجلات بروكسي Go (IPC)";
+"Advanced" = "متقدم";
+"Reset App (clears all settings and favorites)" = "إعادة تعيين التطبيق (يمسح كل الإعدادات والمفضلة)";
+"Confirm Reset App?" = "تأكيد إعادة تعيين التطبيق؟";
+"This clears all settings, favorites, and certificate state.\n\nYou will need to go through the initial setup again after resetting." = "سيُمسح كل الإعدادات والمفضلة وحالة الشهادة.\n\nستحتاج لإعادة الإعداد الأولي بعد إعادة التعيين.";
+
+/* Settings — Alerts / Network / Language */
+"Alerts" = "التنبيهات";
+"Leaving-area alert" = "تنبيه الخروج من المنطقة";
+"Network" = "الشبكة";
+"Auto-reconnect on network change" = "إعادة الاتصال تلقائيًا عند تغيّر الشبكة";
+"Language" = "اللغة";
+"App language" = "لغة التطبيق";
+"Arabic flips the layout to right-to-left. Fully applied after reopening the app." = "العربية تقلب الاتجاه من اليمين إلى اليسار. تُطبَّق كاملة بعد إعادة فتح التطبيق.";
+
+/* Settings — long footers */
+"While spoofing is active, quietly checks your real GPS every 10 minutes. If you move more than 50 km from the spoofed point, you get a local notification — at most one per hour. Off by default." = "بينما التزييف نشط، يفحص موقعك الحقيقي بهدوء كل 10 دقائق. إذا ابتعدت أكثر من 50 كم عن نقطة التزييف يصلك إشعار محلي — واحد كحد أقصى في الساعة. مطفأ افتراضيًا.";
+"While spoofing is active, watches for network changes (Wi-Fi ↔ cellular). If the tunnel drops, the VPN is reconnected with the last coordinates and the verification check re-runs automatically." = "بينما التزييف نشط، يراقب تغيّر الشبكة (واي فاي ↔ خلوي). إذا سقط النفق، يُعاد توصيل الـ VPN بآخر الإحداثيات ويعاد فحص التحقق تلقائيًا.";
+"Queries the tunnel's Go proxy directly over TCP (127.0.0.1:8888/coords) — no IPC involved. If it is reachable but spoofing shows DISABLED, the tunnel cannot read the shared coordinates: keep the App Group entitlement when re-signing." = "يستعلم بروكسي Go داخل النفق مباشرة عبر TCP (127.0.0.1:8888/coords) — بلا IPC. إن كان يمكن الوصول إليه لكن التزييف يظهر معطلًا، فالنفق لا يقرأ الإحداثيات المشتركة: احتفظ بصلاحية App Group عند إعادة التوقيع.";
+"Apple location only: only Apple's location lookup uses the local proxy, so other apps (and آمـر) don't see a system proxy; their traffic goes over the physical network. All traffic: legacy full proxy — required for the Saudi upstream proxy to change the IP that servers see. Reconnect the VPN after changing." = "موقع Apple فقط: فقط استعلامات موقع Apple تستخدم البروكسي المحلي، فلا ترى التطبيقات الأخرى (وآمـر) بروكسي نظام؛ وحركتها تمر عبر الشبكة الفعلية. كل حركة المرور: بروكسي كامل قديم — مطلوب لكي يغيّر البروكسي الشمالي السعودي الـ IP الذي تراه الخوادم. أعد توصيل الـ VPN بعد التغيير.";
+"Lists what another app can read from this device while the VPN is connected. Run MITM Test answers definitively whether iOS lets us intercept Apple's location service on this iOS version. Results go to the Flow Logs below." = "يسرد ما يستطيع تطبيق آخر قراءته من هذا الجهاز بينما الـ VPN متصل. تشغيل اختبار MITM يجيب قطعيًا عمّا إذا كانت iOS تسمح باعتراض خدمة موقع Apple على هذه النسخة. النتائج تظهر في سجلات التدفق أدناه.";
+
+/* First setup */
+"Welcome to Location Spoofer" = "مرحبًا بك في Location Spoofer";
+"Set up in 3 steps, then change your location with one tap" = "ثلاث خطوات للإعداد، ثم غيّر موقعك بلمسة واحدة";
+"Start Setup" = "ابدأ الإعداد";
+"Setup will request VPN permission and certificate installation.\nThese are required to modify your location." = "سيطلب الإعداد إذن الـ VPN وتثبيت الشهادة.\nكلاهما مطلوب لتغيير موقعك.";
+"Authorize VPN" = "تفويض الـ VPN";
+"Download Certificate" = "تنزيل الشهادة";
+"Install Profile" = "تثبيت الملف التعريفي";
+"Trust Certificate" = "الوثوق بالشهادة";
+"Tap Allow in the system prompt and enter your passcode" = "انقر «السماح» في نافذة النظام وأدخل رمز المرور";
+"Two ways to get the profile: tap the Share button below and choose \"Save to Files\", or open the Files app → On My iPhone → Location Spoofer → tap LocationSpoofer-CA.mobileconfig. Then tap it and confirm Install. No VPN needed — the certificate ships inside the app." = "طريقتان للحصول على الملف التعريفي: انقر زر المشاركة أدناه واختر «حفظ في الملفات»، أو افتح تطبيق الملفات → على جهازي → Location Spoofer → انقر LocationSpoofer-CA.mobileconfig. ثم انقره ووافق على التثبيت. لا حاجة لـ VPN — الشهادة مضمّنة في التطبيق.";
+"After installing, continue to the next step." = "بعد التثبيت، تابع إلى الخطوة التالية.";
+"Share Certificate Profile" = "مشاركة الملف التعريفي للشهادة";
+"Profile could not be generated — force-quit the app and reopen it. If it keeps failing, send the Flow Logs to support." = "تعذّر توليد الملف التعريفي — أغلق التطبيق قسريًا وافتحه من جديد. إن استمرت المشكلة، أرسل سجلات التدفق للدعم.";
+"After downloading the certificate, install it with these steps:" = "بعد تنزيل الشهادة، ثبّتها بهذه الخطوات:";
+"② Tap the downloaded profile at the top" = "② انقر الملف التعريفي المنزّل في الأعلى";
+"③ Tap Install in the upper right and enter your passcode" = "③ انقر «تثبيت» في أعلى اليمين وأدخل رمز المرور";
+"④ Return to this app after installation" = "④ عد إلى هذا التطبيق بعد التثبيت";
+"After downloading the certificate, you must trust it manually:" = "بعد تنزيل الشهادة، عليك الوثوق بها يدويًا:";
+"② Go to General > About" = "② اذهب إلى عام > حول";
+"③ Scroll to the bottom and tap Certificate Trust Settings" = "③ انزل إلى الأسفل وانقر إعدادات الثقة بالشهادات";
+"④ Enable the switch for Location Spoofer CA" = "④ فعّل مفتاح Location Spoofer CA";
+"⑤ Tap Continue in the prompt" = "⑤ انقر «متابعة» في النافذة";
+"Return to this app when done" = "عد إلى هذا التطبيق عند الانتهاء";
+"Configuring..." = "جارٍ الإعداد...";
+"I've Downloaded It, Next" = "نزّلته، التالي";
+"I've Installed It, Next" = "ثبّته، التالي";
+"I've Completed Trust Setup" = "أتممت خطوات الثقة";
+"I've Installed It" = "ثبّته";
+"I've Trusted It" = "وثقت به";
+"Open Settings" = "افتح الإعدادات";
+"Confirm Profile Installed" = "تأكيد تثبيت الملف التعريفي";
+"If you already saved the profile to Files, finish installing it in Settings > General > VPN & Device Management. The Open Settings button takes you straight there — tap the downloaded profile and confirm Install." = "إذا حفظت الملف التعريفي في الملفات مسبقًا، أتم تثبيته من الإعدادات > عام > VPN وإدارة الجهاز. زر «افتح الإعدادات» يوصلك إليه مباشرة — انقر الملف المنزّل ووافق على التثبيت.";
+"Confirm Certificate Trusted" = "تأكيد الوثوق بالشهادة";
+"Please enable the switch for Location Spoofer CA in Settings > General > About > Certificate Trust Settings. The Open Settings button takes you to About — scroll down to Certificate Trust Settings, enable it, then come back and confirm." = "فعّل مفتاح Location Spoofer CA من الإعدادات > عام > حول > إعدادات الثقة بالشهادات. زر «افتح الإعدادات» يوصلك إلى «حول» — انزل إلى إعدادات الثقة بالشهادات، فعّلها، ثم عد وأكّد.";
+"Error" = "خطأ";
+"Setup Complete!" = "اكتمل الإعداد!";
+"You can now change your location with one tap" = "يمكنك الآن تغيير موقعك بلمسة واحدة";
+"Get Started" = "لنبدأ";
+
+/* Interception status card (runtime strings via L10nTr) */
+"Interception: trusted & working" = "الاعتراض: موثوق ويعمل";
+"Interception active — trust switch OFF" = "الاعتراض يعمل — مفتاح الثقة متوقف";
+"Not intercepting Apple location" = "لا اعتراض لموقع Apple";
+"Interception: not tested yet" = "الاعتراض: لم يُختبَر بعد";
+"TLS trust passed with Location Spoofer CA — spoofing should function" = "نجحت ثقة TLS بشهادة Location Spoofer — التزييف يجب أن يعمل";
+"Enable Location Spoofer CA in Settings > General > About > Certificate Trust Settings" = "فعّل Location Spoofer CA من الإعدادات > عام > حول > إعدادات الثقة بالشهادات";
+"The request reached the real Apple server — check the VPN is connected and the Proxy Scope, or iOS rejected our CA" = "وصل الطلب لسيرفر Apple الحقيقي — تأكد من اتصال الـ VPN ونطاق البروكسي، أو أن iOS رفضت شهادتنا";
+"The server presented the real Apple chain (%@) — check the VPN is connected and the Proxy Scope, or iOS rejected our CA" = "قدّم السيرفر سلسلة Apple الحقيقية (%@) — تأكد من اتصال الـ VPN ونطاق البروكسي، أو أن iOS رفضت شهادتنا";
+"Run the test to see whether iOS accepts our CA on this device" = "شغّل الاختبار لترى إن كانت iOS تقبل شهادتنا على هذا الجهاز";

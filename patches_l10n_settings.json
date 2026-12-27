@@ -1,0 +1,9 @@
+{
+  "target": "App/SettingsView.swift",
+  "pairs": [
+    [
+      "                        Label(\"Auto-reconnect on network change\", systemImage: \"arrow.triangle.2.circlepath\")\n                    }\n                }\n\n                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {",
+      "                        Label(\"Auto-reconnect on network change\", systemImage: \"arrow.triangle.2.circlepath\")\n                    }\n                }\n\n                // Language (system / English / Arabic with RTL)\n                Section(header: Text(\"Language\"),\n                        footer: Text(\"Arabic flips the layout to right-to-left. Fully applied after reopening the app.\")) {\n                    Picker(\"App language\", selection: Binding(\n                        get: { LanguageSettings.shared.choice },\n                        set: { LanguageSettings.shared.choice = $0 }\n                    )) {\n                        ForEach(LanguageChoice.allCases, id: \\.self) { choice in\n                            Text(choice.displayName).tag(choice)\n                        }\n                    }\n                }\n\n                // 诊断信息\n                Section(\"Diagnostics (use when contacting support)\") {"
+    ]
+  ]
+}

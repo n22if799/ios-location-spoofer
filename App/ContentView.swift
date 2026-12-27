@@ -36,6 +36,7 @@ struct ContentView: View {
                 settingsObserver = nil
             }
         }
+        .modifier(AppLocaleModifier())
     }
 
     /// 进 App 时只加载已存在的 VPN 配置,不创建、不弹权限。

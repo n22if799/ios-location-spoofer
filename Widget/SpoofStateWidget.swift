@@ -87,5 +87,6 @@ struct SpoofWidgetView: View {
 struct LocationSpooferWidgetBundle: WidgetBundle {
     var body: some Widget {
         SpoofStateWidget()
+        SpoofLiveActivity()
     }
 }

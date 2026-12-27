@@ -65,7 +65,7 @@ enum InterceptionStatus {
     }
 }
 
-// MARK: - عرض الحالة (نصوص وألوان وأيقونات البطاقة على الخريطة)
+// MARK: - عرض الحالة (نصوص وألوان وأيقونات البطاقة على الخريطة) — معرَّبة عبر L10nTr
 
 extension InterceptionState {
 
@@ -89,25 +89,25 @@ extension InterceptionState {
 
     var title: String {
         switch self {
-        case .trustedWorking: return "Interception: trusted & working"
-        case .needsTrustSwitch: return "Interception active — trust switch OFF"
-        case .notIntercepting: return "Not intercepting Apple location"
-        case .untested: return "Interception: not tested yet"
+        case .trustedWorking: return L10nTr("Interception: trusted & working")
+        case .needsTrustSwitch: return L10nTr("Interception active — trust switch OFF")
+        case .notIntercepting: return L10nTr("Not intercepting Apple location")
+        case .untested: return L10nTr("Interception: not tested yet")
         }
     }
 
     func subtitle(rootSummary: String) -> String {
         switch self {
         case .trustedWorking:
-            return "TLS trust passed with Location Spoofer CA — spoofing should function"
+            return L10nTr("TLS trust passed with Location Spoofer CA — spoofing should function")
         case .needsTrustSwitch:
-            return "Enable Location Spoofer CA in Settings > General > About > Certificate Trust Settings"
+            return L10nTr("Enable Location Spoofer CA in Settings > General > About > Certificate Trust Settings")
         case .notIntercepting:
             return rootSummary.isEmpty
-                ? "The request reached the real Apple server — check the VPN is connected and the Proxy Scope, or iOS rejected our CA"
-                : "The server presented the real Apple chain (\(rootSummary)) — check the VPN is connected and the Proxy Scope, or iOS rejected our CA"
+                ? L10nTr("The request reached the real Apple server — check the VPN is connected and the Proxy Scope, or iOS rejected our CA")
+                : String(format: L10nTr("The server presented the real Apple chain (%@) — check the VPN is connected and the Proxy Scope, or iOS rejected our CA"), rootSummary)
         case .untested:
-            return "Run the test to see whether iOS accepts our CA on this device"
+            return L10nTr("Run the test to see whether iOS accepts our CA on this device")
         }
     }
 }

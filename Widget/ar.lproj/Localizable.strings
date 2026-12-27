@@ -1,0 +1,9 @@
+/* Widget — Arabic */
+"Active" = "نشط";
+"Off" = "متوقف";
+"Spoofing" = "التزييف";
+"Tap to start at last location" = "انقر للبدء من آخر موقع";
+"Start Spoofing" = "بدء التزييف";
+"Stop Spoofing" = "إيقاف التزييف";
+"Spoofing State" = "حالة التزييف";
+"Shows whether spoofing is active, with a one-tap start/stop at the last used location." = "يعرض إن كان التزييف نشطًا، مع بدء/إيقاف بلمسة واحدة من آخر موقع مستخدم.";
